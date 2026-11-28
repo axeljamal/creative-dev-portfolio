@@ -65,8 +65,19 @@ const put = (m: string, cx: number, cy: number, w: number, rot = 0, flip = false
   return { m, x: cx - w / 2, y: cy - h / 2, w, h, rot, flip };
 };
 
-/** the Studio's placeLayout: the tile's motifs repeated over the whole view, centred, nothing drawn that falls outside */
-function tiled(L: Layout, o: Opts, vw: number, vh: number): Placed[] {
+/** the Studio's placeLayout: the tile's motifs repeated over the whole view, centred, nothing drawn that falls outside.
+ * With a turn (degrees) the repeat is laid on a square as wide as the view's diagonal and turned about the centre,
+ * motifs and all, as the Studio's Rotation control does. */
+function tiled(L: Layout, o: Opts, vw: number, vh: number, turn = 0): Placed[] {
+  if (turn) {
+    const D = Math.ceil(Math.hypot(vw, vh)), r = (turn * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+    return tiled(L, o, D, D).flatMap((it) => {
+      const mx = it.x + it.w / 2 - D / 2, my = it.y + it.h / 2 - D / 2;
+      const cx = vw / 2 + mx * c - my * sn, cy = vh / 2 + mx * sn + my * c, rad = Math.hypot(it.w, it.h) / 2;
+      if (cx + rad < 0 || cx - rad > vw || cy + rad < 0 || cy - rad > vh) return [];
+      return [{ ...it, x: cx - it.w / 2, y: cy - it.h / 2, rot: it.rot + turn }];
+    });
+  }
   const s = L.scale, tw = L.tw * s, th = L.th * s, out: Placed[] = [];
   const nx = Math.ceil(vw / tw) + 2, ny = Math.ceil(vh / th) + 2;
   const ox = (vw / 2) % tw, oy = (vh / 2) % th;
@@ -142,6 +153,9 @@ const HEROES = ["barong-mask", "dua-pulau-medallion"];
 const CROWNS = ["large-floral-ornament", "lotus-floral-motif"];
 // the order the card plays them: tiled recipes with a bloom after every three (the indices are into LAYOUTS)
 const ORDER: (number | "bloom" | "garden")[] = [0, 1, "bloom", 2, 3, "garden", 4, 5];
+// the turn each tiled recipe plays at, in order (the Studio's Rotation); one more than the recipes, so each comes
+// back round at a new angle
+const TURNS = [0, 30, 15, 60, 20, 0, 40]; // no 45: the ketupat diamonds would read as upright squares
 export const PATTERN_COUNT = ORDER.length;
 
 /** the n-th pattern on the card: the Studio's recipes in turn, with the two Fibonacci blooms between them */
@@ -152,6 +166,6 @@ export function pattern(n: number, vw: number, vh: number): Pattern {
     return bloom("Fibonacci Bloom", [o.hero, o.crown, "lotus-floral-motif", "lotus-flower", "wave-cloud-ornament", "scroll-ornament", "lotus-bud", "lotus-bud"], 34, vw, vh, n + 1);
   if (k === "garden")
     return bloom("Bomba Garden", ["barong-mask", "bomba-rosette", "bomba-rose", "cengkeh-sprig", "bomba-rosette", "bomba-rose", "lotus-bud", "lotus-bud"], 34, vw, vh, n + 7);
-  const L = LAYOUTS[k];
-  return { title: L.title, items: tiled(L, o, vw, vh), lines: [] };
+  const L = LAYOUTS[k], turn = TURNS[n % TURNS.length];
+  return { title: L.title + (turn ? ` · ${turn}°` : ""), items: tiled(L, o, vw, vh, turn), lines: [] };
 }
