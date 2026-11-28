@@ -10,7 +10,7 @@ export type Pattern = { title: string; items: Placed[]; lines: string[] };
 const AR: Record<string, number> = {
   "barong-mask": 1.272, "traditional-boat": 1.102, "split-gate-candi-bentar": 0.99, "large-floral-ornament": 1.069,
   "wave-cloud-ornament": 0.835, "lotus-floral-motif": 0.96, "scroll-ornament": 1.031, "lotus-flower": 1.065,
-  "lotus-bud": 1.298, "border-filler-ornament": 0.132, "bomba-rose": 1.4, "bomba-rosette": 1.0, "rebung-border": 0.328,
+  "lotus-bud": 1.298, "border-filler-ornament": 0.132, "bomba-rose": 1.524, "bomba-rosette": 1.0, "rebung-border": 0.328,
   "ketupat-lattice": 1.0, "cengkeh-sprig": 1.15, "dua-pulau-medallion": 1.0,
 };
 const SIGNATURE = new Set(["bomba-rose", "bomba-rosette", "rebung-border", "ketupat-lattice", "cengkeh-sprig", "dua-pulau-medallion"]);
