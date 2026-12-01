@@ -1959,7 +1959,7 @@ export function buildPip() {
   const bulb = add(ball(0.09, 16, 12), glow(2.6, 2.3, 1.1), tip.x, tip.y, tip.z);
   bulb.castShadow = false;
   // the face, in its happy look: lids a little lowered into arches, a wide smile, the head tipped
-  const lids: THREE.Mesh[] = [], eyes: THREE.Group[] = [];
+  const lids: THREE.Mesh[] = [], eyes: THREE.Group[] = [], shut: THREE.Mesh[] = [];
   const head = new THREE.Group();
   head.position.set(0, 1.72, 0.47);
   head.rotation.z = 0.08;
@@ -1973,6 +1973,11 @@ export function buildPip() {
     add(ball(0.07, 16, 12), black, 0, 0, 0.035, 1, 1.15, 0.5, eye);
     add(ball(0.022, 8, 6), glow(1.5, 1.5, 1.5), 0.025, 0.04, 0.07, 1, 1, 1, eye).castShadow = false;
     lids.push(add(new THREE.SphereGeometry(0.118, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), bodyM, 0, 0, 0, 1, 1.27, 0.56, eye)); // the lid, lifted further than in the drawings: here Pip is seen from above, which closes the eyes
+    // the eye closed in sleep: one soft downward curve lying on the face (the open eye squashed flat read as a drooping sliver)
+    const on = (dx: number, dy: number) => V(x + dx, 0.02 + dy, 0.92 * Math.sqrt(0.51 * 0.51 - (x + dx) * (x + dx)) - 0.47 + 0.012);
+    const closed = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([on(-0.085, 0.022), on(-0.035, -0.022), on(0.035, -0.022), on(0.085, 0.022)]), 20, 0.017, 8), black, 0, 0, 0, 1, 1, 1, head);
+    closed.visible = false;
+    shut.push(closed);
   });
   const smile = new THREE.Group();
   smile.position.set(0, -0.17, 0.07);
@@ -2031,7 +2036,9 @@ export function buildPip() {
       last = t;
       (Object.keys(now) as (keyof typeof now)[]).forEach((key) => (now[key] += (want[key] - now[key]) * k));
       lids.forEach((l) => (l.rotation.x = now.lid));
-      eyes.forEach((e) => (e.scale.y = now.open));
+      const asleepNow = now.open < 0.3;
+      eyes.forEach((e) => ((e.scale.y = now.open), (e.visible = !asleepNow)));
+      shut.forEach((c) => (c.visible = asleepNow));
       head.rotation.z = now.tip;
       const asleep = mood === "sleep";
       if (still) {
