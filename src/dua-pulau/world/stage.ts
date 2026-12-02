@@ -25,7 +25,7 @@ export type Stage = {
   /** advance sea and sky uniforms */ tick(t: number): void;
   render(): void; inView(): boolean; dispose(): void;
   /** the sun itself, the occlusion pass and the bloom (null where the quality leaves them out): for the dev hook */
-  sun: THREE.DirectionalLight; gtao: GTAOPass | null; bloom: UnrealBloomPass | null;
+  sun: THREE.DirectionalLight; gtao: GTAOPass | null; bloom: UnrealBloomPass | null; water: Water;
 };
 
 export const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -157,11 +157,12 @@ export function createStage(canvas: HTMLCanvasElement, opts: { quality?: Quality
     sunDirection: new THREE.Vector3(),
     sunColor: 0xffe2b8,
     waterColor: 0x0b4048,
-    distortionScale: 2.2,
+    // low: higher bent the mirror into smears of colour right under the camera, where 1/distance makes it largest
+    distortionScale: 0.9,
     fog: true,
   });
   water.rotation.x = -Math.PI / 2;
-  water.material.uniforms.size.value = 4;
+  water.material.uniforms.size.value = 2; // broad, slow swells: at 4 the ripples tiled into dark camouflage blotches
   scene.add(water);
   if (opts.brick) {
     water.visible = false; // hidden, it renders no mirror either
@@ -348,6 +349,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: { quality?: Quality
     sun,
     gtao,
     bloom,
+    water,
     dispose() {
       ro.disconnect();
       io.disconnect();

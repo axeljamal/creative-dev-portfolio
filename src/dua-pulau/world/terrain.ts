@@ -281,7 +281,7 @@ vec3 gBump(vec3 p, vec3 n, vec2 dH, float fd) {
 }
 
 /** scatter points on an island's land, away from the building sites */
-export function scatter(I: Island, count: number, minH: number, maxH: number, maxSlope: number, seed: number) {
+export function scatter(I: Island, count: number, minH: number, maxH: number, maxSlope: number, seed: number, /** where it may go: by default, off every pad and clearing */ free = (x: number, z: number) => !onPad(x, z, 2) && !cleared(x, z)) {
   const out: { x: number; z: number; y: number; r: number }[] = [];
   let k = 0;
   while (out.length < count && k < count * 40) {
@@ -289,7 +289,7 @@ export function scatter(I: Island, count: number, minH: number, maxH: number, ma
     const a = hash(k, seed) * Math.PI * 2, d = Math.sqrt(hash(seed, k * 1.7)) * I.r * 1.25;
     const x = I.x + Math.cos(a) * d, z = I.z + Math.sin(a) * d;
     const y = heightAt(x, z);
-    if (y < minH || y > maxH || onPad(x, z, 2) || cleared(x, z) || slopeAt(x, z) > maxSlope) continue;
+    if (y < minH || y > maxH || !free(x, z) || slopeAt(x, z) > maxSlope) continue;
     out.push({ x, z, y, r: hash(k * 3.3, seed + 1) });
   }
   return out;
@@ -300,6 +300,9 @@ export function scatter(I: Island, count: number, minH: number, maxH: number, ma
  * just over the water round both coasts; each point knows the height of the ground under it, so the foam follows the
  * real shoreline, bays and all. `time` is its uniform to advance.
  */
+/** how high up the sand (metres above the sea) the biggest wave washes */
+const SWASH_TOP = 1.3; // the beaches rise in a bank about 1.2 m high over their first 4 m: the waves wash up all of it
+
 export function buildShore() {
   const STEP = 1.25, pos: number[] = [], hs: number[] = [], idx: number[] = [];
   for (const I of ISLANDS) {
@@ -308,14 +311,14 @@ export function buildShore() {
       for (let i = 0; i <= n; i++) {
         const x = I.x - R + i * STEP, z = I.z - R + j * STEP, h = heightAt(x, z);
         H[j * (n + 1) + i] = h;
-        pos.push(x, 0.05, z);
+        pos.push(x, Math.max(0.05, h + 0.06), z); // over the sea it lies flat; up the beach it lies on the sand
         hs.push(h);
       }
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) {
         const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
         const lo = Math.min(H[a], H[b], H[c], H[d]), hi = Math.max(H[a], H[b], H[c], H[d]);
-        if (hi < -3.4 || lo > 0.5) continue; // only the strip along the coast
+        if (hi < -3.4 || lo > SWASH_TOP) continue; // only the strip along the coast, and the sand the waves wash over
         idx.push(base + a, base + c, base + b, base + b, base + c, base + d);
       }
   }
@@ -326,6 +329,9 @@ export function buildShore() {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    polygonOffset: true, // up the beach it lies on the sand itself: drawn just in front of it
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
     uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(1, 0.93, 0.84) }, light: { value: 1 } },
     vertexShader: `
       attribute float ground; varying float vH; varying vec2 vP;
@@ -337,7 +343,7 @@ export function buildShore() {
       float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main(){
-        if (vH > 0.22) discard;
+        if (vH > ${SWASH_TOP.toFixed(2)}) discard;
         float d = clamp((vH + 3.2) / 3.3, 0.0, 1.0);                 // 0 out at sea … 1 at the water's edge
         float n = noise(vP * 0.35) + 0.5 * noise(vP * 1.3 + time * 0.15);
         // sets of waves run up the sand, each line breaking into lace
@@ -349,7 +355,26 @@ export function buildShore() {
         vec3 shallows = vec3(0.30, 0.74, 0.70);                      // sand showing through thin water
         float thin = smoothstep(0.15, 1.0, d) * 0.5;
         vec3 col = mix(shallows * (0.4 + 0.6 * light), tint * (0.35 + 0.65 * light), foam);
-        gl_FragColor = vec4(col, max(thin * (1.0 - foam), foam * 0.92));
+        float a = max(thin * (1.0 - foam), foam * 0.92);
+        if (vH > 0.0) {
+          // the swash: each wave runs up the sand in a lacy white edge and slides back, further in some places than
+          // others, leaving the sand it covered dark and wet and a few bubbles in the thin water draining off it
+          float sw = 0.5 + 0.5 * sin(time * 0.5 + noise(vP * 0.045) * 6.2832);
+          float reach = 0.06 + 1.05 * sw * (0.55 + 0.45 * noise(vP * 0.3 + 7.0));
+          float under = 1.0 - smoothstep(reach - 0.02, reach + 0.015, vH);
+          float front = smoothstep(reach - 0.4, reach - 0.03, vH) * under;
+          float lip = smoothstep(reach - 0.16, reach - 0.03, vH) * under;    // the crisp white rim of the wave
+          float bubbles = smoothstep(0.42, 0.8, noise(vP * 3.4 + vec2(0.0, time * 0.35)));
+          float froth = clamp(lip + front * (0.4 + 0.6 * lace) + under * bubbles * 0.5, 0.0, 1.0);
+          float wet = 1.0 - smoothstep(0.6, ${SWASH_TOP.toFixed(2)}, vH);
+          vec3 wash = mix(vec3(0.12, 0.10, 0.08), shallows * 0.8, under * 0.5) * (0.4 + 0.6 * light);
+          vec3 sand = mix(wash, tint * 1.7 * (0.35 + 0.65 * light), froth); // brighter than the pale sand it runs over, or it vanishes into it
+          float sa = max(wet * 0.3 + under * 0.25, froth * 0.95);
+          float k = smoothstep(0.0, 0.08, vH); // hand over from the sea's own foam at the water's edge
+          col = mix(col, sand, k);
+          a = mix(a, sa, k);
+        }
+        gl_FragColor = vec4(col, a);
       }`,
   });
   const mesh = new THREE.Mesh(g, mat);

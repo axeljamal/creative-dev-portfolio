@@ -1660,53 +1660,78 @@ const railT = lace(128, 96, (g, w, h) => {
   g.stroke();
   g.fillRect(w / 2 - 2.5, 4, 5, h * 0.18);
 });
-/** the lace between two columns: an arch with scrollwork above it and a rosette in each upper corner */
-const spandrelT = lace(256, 128, (g, w, h) => {
-  g.lineWidth = 7;
+/** the lace between two columns, as Lockwood drew it in the "Hindu" style of the town's pleasure buildings: a cusped
+ *  Moorish arch hung from the beam, its spandrels filled with rings and scrolls, a pendant drop at its crown and a
+ *  green and gold rosette in each upper corner */
+const spandrelT = lace(256, 160, (g, w, h) => {
+  g.lineWidth = 8;
   g.beginPath();
   g.moveTo(0, 5);
   g.lineTo(w, 5);
   g.stroke();
-  g.lineWidth = 6;
-  g.beginPath();
-  g.moveTo(6, h);
-  g.bezierCurveTo(18, h * 0.3, w * 0.3, h * 0.42, w / 2, h * 0.34);
-  g.bezierCurveTo(w * 0.7, h * 0.42, w - 18, h * 0.3, w - 6, h);
-  g.stroke();
-  g.lineWidth = 3.5;
-  for (let i = 0; i < 7; i++) {
-    const x = 34 + i * ((w - 68) / 6), r = 9 + (i % 2) * 4;
+  // the arch: springing low at each column, rising to a point under the beam
+  const arch = (t: number) => {
+    const s = t < 0.5 ? -1 : 1, u = t < 0.5 ? t * 2 : (1 - t) * 2; // 0 at a column, 1 at the crown
+    return [w / 2 + s * (w / 2 - 6) * (1 - u), h - 4 - (h * 0.6) * Math.sin((u * Math.PI) / 2) ** 0.8] as const;
+  };
+  // the cusps: small lobes along the arch's underside
+  g.lineWidth = 5;
+  const lobes = 9;
+  for (let i = 0; i < lobes; i++) {
+    const [x0, y0] = arch(i / lobes), [x1, y1] = arch((i + 1) / lobes);
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, r = Math.hypot(x1 - x0, y1 - y0) / 2;
+    const ang = Math.atan2(y1 - y0, x1 - x0);
     g.beginPath();
-    g.arc(x, h * 0.2, r, 0, Math.PI * 2);
+    g.arc(mx, my, r, ang, ang + Math.PI);
+    g.stroke();
+  }
+  // above the arch: a row of rings and a lattice of scrolls, denser toward the beam
+  g.lineWidth = 3.5;
+  for (let i = 0; i < 9; i++) {
+    const x = 20 + i * ((w - 40) / 8), r = 8 + (i % 2) * 3;
+    g.beginPath();
+    g.arc(x, 22, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.lineWidth = 3;
+  for (let i = 0; i < 12; i++) {
+    const x = 10 + i * ((w - 20) / 11), y = 46 + (Math.abs(i - 5.5) / 5.5) * 30;
+    g.beginPath();
+    g.moveTo(x, 34);
+    g.bezierCurveTo(x - 10, y * 0.7, x + 10, y * 0.85, x, y);
     g.stroke();
   }
   [-1, 1].forEach((s) => {
     for (let k = 0; k < 3; k++) {
       g.beginPath();
-      g.arc(w / 2 + s * (40 + k * 30), h * 0.34 + 6 + k * 9, 12 - k * 2, Math.PI * (s > 0 ? 1 : 0), Math.PI * (s > 0 ? 2.4 : 1.4));
+      g.arc(w / 2 + s * (34 + k * 26), h * 0.36 + 10 + k * 13, 11 - k * 2, 0, Math.PI * 2);
       g.stroke();
     }
   });
   // the rosettes: a dark green disc ringed in gold
-  [26, w - 26].forEach((x) => {
+  [24, w - 24].forEach((x) => {
     g.fillStyle = "#c9a44c";
     g.beginPath();
-    g.arc(x, h * 0.42, 17, 0, Math.PI * 2);
+    g.arc(x, h * 0.46, 11, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = GREEN;
     g.beginPath();
-    g.arc(x, h * 0.42, 12, 0, Math.PI * 2);
+    g.arc(x, h * 0.46, 7.5, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = "#c9a44c";
     g.beginPath();
-    g.arc(x, h * 0.42, 4, 0, Math.PI * 2);
+    g.arc(x, h * 0.46, 3, 0, Math.PI * 2);
     g.fill();
   });
+  // the pendant at the crown
   g.fillStyle = "#f6f2ea";
   g.beginPath();
-  g.moveTo(w / 2 - 6, h * 0.34);
+  g.moveTo(w / 2 - 7, h * 0.38);
   g.lineTo(w / 2, h * 0.62);
-  g.lineTo(w / 2 + 6, h * 0.34);
+  g.lineTo(w / 2 + 7, h * 0.38);
+  g.fill();
+  g.beginPath();
+  g.arc(w / 2, h * 0.64, 5, 0, Math.PI * 2);
   g.fill();
 });
 /** cresting along the top of the canopy: little fleurs between arches */
@@ -1784,17 +1809,13 @@ export function buildPier(length = 52) {
   const g = new THREE.Group();
   const deckH = 3.3, head = length - 5, R = 6.2, walkEnd = head - R + 0.4, W = 4.6;
   const green = std({ color: 0x2f5d47, rough: 0.45, metal: 0.35 }), white = M.white;
-  const spanM = cutout(spandrelT), crestM = cutout(rep(crestT, 1, 1));
+  const spanM = cutout(spandrelT);
   // the iron legs, braced, standing in the shallows
   for (let x = 3; x < walkEnd; x += 5.5)
     [-1, 1].forEach((s) => {
       mesh(cyl(0.16, 0.18, deckH + 8, 8), green, x, deckH / 2 - 4, s * (W / 2 - 0.3), g);
       spar(V(x, deckH - 0.2, s * (W / 2 - 0.3)), V(x, deckH - 2.6, -s * (W / 2 - 0.3)), 0.05, green, g);
     });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    mesh(cyl(0.2, 0.22, deckH + 8, 8), green, head + Math.cos(a) * (R - 0.6), deckH / 2 - 4, Math.sin(a) * (R - 0.6), g);
-  }
   // the walkway: tiles edged in diamonds, a white fretwork skirt along its side
   mesh(box(walkEnd, 0.32, W), white, walkEnd / 2, deckH - 0.16, 0, g);
   const walk = mesh(new THREE.PlaneGeometry(walkEnd, W - 1.1), std({ map: rep(floorT, walkEnd / 4, (W - 1.1) / 4), rough: 0.6 }), walkEnd / 2, deckH + 0.005, 0, g);
@@ -1821,7 +1842,39 @@ export function buildPier(length = 52) {
       mesh(new THREE.ConeGeometry(0.05, 0.2, 6), green, x, deckH + 1.42, z, g);
     }
   };
-  [-1, 1].forEach((s) => railRun(0.4, s * (W / 2 - 0.08), walkEnd, s * (W / 2 - 0.08)));
+  // the café stair: from a landing beside the walkway, down along its side to the bandstand's stone footing and
+  // round to the café door, which stands at the foot of the walkway like the real one's on the lower promenade
+  const rise = deckH - 0.3, n = 17, tread = 0.3, run = n * tread, sw = 1.4, sz = W / 2 + 0.06 + sw / 2;
+  const stairBot = head - R - 0.2, stairTop = stairBot - run, landing = 1.4;
+  [-1, 1].forEach((s) => {
+    const z = s * (W / 2 - 0.08);
+    if (s < 0) railRun(0.4, z, walkEnd, z);
+    else {
+      railRun(0.4, z, stairTop - landing, z);
+      railRun(stairTop, z, walkEnd, z);
+    }
+  });
+  {
+    const stoneM = std({ color: 0xc9c2b4, rough: 0.85 }), lo = -1.2;
+    mesh(box(landing, deckH - lo, sw), stoneM, stairTop - landing / 2, (deckH + lo) / 2, sz, g);
+    for (let k = 0; k < n; k++) {
+      const top = deckH - (k + 1) * (rise / n), x = stairTop + (k + 0.5) * tread;
+      mesh(box(tread, top - lo, sw), stoneM, x, (top + lo) / 2, sz, g);
+      mesh(box(tread + 0.02, 0.04, sw + 0.02), white, x - 0.01, top - 0.02, sz, g).castShadow = false; // the nosing
+    }
+    // the landing on the footing that leads under the walkway to the door
+    const doorX = head - (R - 0.9) * Math.cos(Math.PI / 8), x0 = stairBot - 0.4, z0 = -0.9, z1 = sz + sw / 2;
+    mesh(box(doorX - x0, 1.5, z1 - z0), stoneM, (x0 + doorX) / 2, 0.3 - 0.75, (z0 + z1) / 2, g);
+    // the outer handrail, on green posts, following the flight down, and round the top landing
+    const oz = sz + sw / 2 - 0.06;
+    railRun(stairTop - landing, oz, stairTop, oz);
+    spar(V(stairTop, deckH + 1.08, oz), V(stairBot, 0.3 + 1.08, oz), 0.05, green, g);
+    for (let k = 0; k <= 4; k++) {
+      const t = k / 4;
+      mesh(box(0.12, 1.0, 0.12), green, stairTop + run * t, deckH + (0.3 - deckH) * t + 0.55, oz, g);
+    }
+    mesh(ball(0.1, 8, 6), green, stairBot, 0.3 + 1.2, oz, g);
+  }
   // the platform: an octagon of tiles with its diamond border, a fretwork skirt below, railed all round but for the way in
   const oct = (r: number) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; return [head + Math.cos(a) * r, Math.sin(a) * r] as const; });
   const plat = mesh(cyl(R, R, 0.34, 8), white, head, deckH - 0.17, 0, g);
@@ -1832,6 +1885,32 @@ export function buildPier(length = 52) {
   ring.rotation.set(-Math.PI / 2, 0, Math.PI / 8);
   const skirt = mesh(new THREE.CylinderGeometry(R + 0.01, R + 0.01, 0.6, 8, 1, true), cutout(rep(crestT, 16, 1)), head, deckH - 0.6, 0, g);
   skirt.rotation.set(Math.PI, Math.PI / 8, 0);
+  // under the platform, as on the seafront since the 2009 restoration: an octagonal storey of grey rendered block
+  // (the café), a tall window in each face and a green door facing out to sea, on a stone footing in the shallows
+  const cafeGlass = new THREE.MeshStandardMaterial({ color: 0x1c2224, roughness: 0.12, metalness: 0.4, emissive: 0xffb866, emissiveIntensity: 0 });
+  const wallR = R - 0.9, wallH = deckH - 0.34;
+  const foot = mesh(cyl(wallR + 0.5, wallR + 0.9, 4, 8), M.stone, head, -1.7, 0, g);
+  foot.rotation.y = Math.PI / 8;
+  const wall = mesh(cyl(wallR, wallR, wallH, 8), std({ map: rep(plasterT, 4, 1), color: 0xb2ab9f, rough: 0.9 }), head, wallH / 2, 0, g);
+  wall.rotation.y = Math.PI / 8;
+  const face = 2 * wallR * Math.sin(Math.PI / 8); // one face's width
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2, d = wallR * Math.cos(Math.PI / 8) + 0.08;
+    // the door faces the shore, under the walkway's end, as the real café opens onto the promenade
+    const x = head + Math.cos(a) * d, z = Math.sin(a) * d, door = Math.cos(a) < -0.9;
+    const w = door ? 1.1 : face * 0.5, hh = door ? 2.1 : 1.6, y = door ? 1.25 : 1.6;
+    const pane = mesh(new THREE.PlaneGeometry(w, hh), door ? std({ color: 0x24563f, rough: 0.5 }) : cafeGlass, x, y, z, g);
+    pane.rotation.y = Math.PI / 2 - a;
+    const fr = mesh(box(w + 0.24, hh + 0.24, 0.1), white, x - Math.cos(a) * 0.08, y, z - Math.sin(a) * 0.08, g);
+    fr.rotation.y = Math.PI / 2 - a;
+    if (door) {
+      const fan = mesh(new THREE.PlaneGeometry(w, 0.4), cafeGlass, x + Math.cos(a) * 0.001, 2.55, z, g);
+      fan.rotation.y = Math.PI / 2 - a;
+    }
+  }
+  // a white cornice where the wall meets the platform's underside
+  const corn = mesh(cyl(wallR + 0.18, wallR + 0.05, 0.22, 8), white, head, wallH - 0.11, 0, g);
+  corn.rotation.y = Math.PI / 8;
   const o = oct(R - 0.1);
   for (let i = 0; i < 8; i++) {
     const [ax, az] = o[i], [bx, bz] = o[(i + 1) % 8];
@@ -1851,7 +1930,7 @@ export function buildPier(length = 52) {
   });
   for (let i = 0; i < 8; i++) {
     const [ax, az] = cols[i], [bx, bz] = cols[(i + 1) % 8], l = Math.hypot(bx - ax, bz - az);
-    const s = mesh(new THREE.PlaneGeometry(l - 0.25, 1.35), spanM, (ax + bx) / 2, top - 0.6, (az + bz) / 2, g);
+    const s = mesh(new THREE.PlaneGeometry(l - 0.25, 1.75), spanM, (ax + bx) / 2, top - 0.82, (az + bz) / 2, g);
     s.rotation.y = -Math.atan2(bz - az, bx - ax);
     s.castShadow = false;
   }
@@ -1860,32 +1939,48 @@ export function buildPier(length = 52) {
   fascia.rotation.y = Math.PI / 8;
   const ceil = mesh(new THREE.CircleGeometry(eaveR, 8), std({ color: 0xf1e9d8, rough: 0.8, side: THREE.DoubleSide }), head, top + 0.04, 0, g);
   ceil.rotation.set(Math.PI / 2, 0, Math.PI / 8);
-  const lid = mesh(new THREE.CircleGeometry(eaveR + 0.15, 8), std({ color: 0xf3efe6, rough: 0.6, side: THREE.DoubleSide }), head, top + 0.78, 0, g);
-  lid.rotation.set(-Math.PI / 2, 0, Math.PI / 8);
-  const crest = mesh(new THREE.CylinderGeometry(eaveR + 0.05, eaveR + 0.05, 0.42, 8, 1, true), crestM, head, top + 0.98, 0, g);
+  const crest = mesh(new THREE.CylinderGeometry(eaveR + 0.05, eaveR + 0.05, 0.42, 8, 1, true), cutout(rep(crestT, 10, 1)), head, top + 0.98, 0, g);
   crest.rotation.y = Math.PI / 8;
-  crest.material = cutout(rep(crestT, 10, 1));
   oct(eaveR + 0.05).forEach(([x, z]) => {
-    mesh(box(0.06, 0.7, 0.06), white, x, top + 1.15, z, g);
-    mesh(box(0.34, 0.06, 0.06), white, x, top + 1.32, z, g).rotation.y = Math.atan2(z, x - head);
+    mesh(box(0.08, 0.6, 0.08), white, x, top + 1.1, z, g);
+    mesh(ball(0.09, 8, 6), white, x, top + 1.45, z, g);
   });
-  // the bell roof: swelling out over the eaves, then drawing in to the lantern
-  const prof = [[4.55, 0], [4.7, 0.35], [4.4, 0.9], [3.6, 1.45], [2.5, 1.8], [1.4, 2.0], [0.9, 2.1]].map(([r, y]) => new THREE.Vector2(r, y));
-  const roofM = std({ color: 0x2d4a3e, rough: 0.4, metal: 0.45 });
-  const roof = mesh(new THREE.LatheGeometry(prof, 8), roofM, head, top + 0.8, 0, g);
-  roof.rotation.y = Math.PI / 8;
-  const kioskGlass = new THREE.MeshStandardMaterial({ color: 0x3a2a40, roughness: 0.15, metalness: 0.3, emissive: 0xd884e0, emissiveIntensity: 0 });
-  const ly = top + 2.9;
-  const drum = mesh(cyl(0.82, 0.82, 0.9, 8), kioskGlass, head, ly + 0.45, 0, g);
+  // the roof: a short dark lead skirt from the eaves, then the squat ribbed onion dome that gives the bandstand
+  // its "birdcage" name, a little glazed lantern and a spike on top, all in the near-black green it is painted
+  const roofM = std({ color: 0x18201d, rough: 0.5, metal: 0.15 });
+  roofM.flatShading = true;
+  const lathe = (pts: number[][], seg: number, y: number) => {
+    const m = mesh(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), seg), roofM, head, y, 0, g);
+    m.rotation.y = Math.PI / 8;
+    return m;
+  };
+  lathe([[eaveR + 0.12, 0], [eaveR - 0.1, 0.12], [3.7, 0.55], [3.35, 0.62]], 8, top + 0.78);
+  const lid = mesh(new THREE.CircleGeometry(eaveR, 8), std({ color: 0xf3efe6, rough: 0.6, side: THREE.DoubleSide }), head, top + 0.77, 0, g);
+  lid.rotation.set(Math.PI / 2, 0, Math.PI / 8);
+  const db = top + 1.35; // the dome's foot
+  mesh(cyl(3.4, 3.4, 0.2, 16), white, head, db - 0.05, 0, g);
+  lathe([[3.25, 0], [3.65, 0.45], [3.7, 0.8], [3.35, 1.3], [2.5, 1.8], [1.4, 2.1], [0.7, 2.22], [0.55, 2.25]], 16, db);
+  // ribs down the dome, one at each of its sixteen seams
+  const ribPts = [[3.3, 0], [3.7, 0.45], [3.75, 0.8], [3.4, 1.3], [2.55, 1.8], [1.45, 2.1], [0.7, 2.23]].map(([r, h]) => V(r, db + h, 0));
+  const ribGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts), 16, 0.045, 4);
+  for (let i = 0; i < 16; i++) {
+    const rib = mesh(ribGeo, roofM, head, 0, 0, g);
+    rib.rotation.y = (i / 16) * Math.PI * 2;
+    rib.castShadow = false;
+  }
+  const kioskGlass = new THREE.MeshStandardMaterial({ color: 0x2a3034, roughness: 0.15, metalness: 0.3, emissive: 0xffc27a, emissiveIntensity: 0 });
+  const ly = db + 2.2;
+  const drum = mesh(cyl(0.6, 0.6, 0.7, 8), kioskGlass, head, ly + 0.35, 0, g);
   drum.rotation.y = Math.PI / 8;
-  oct(0.84).forEach(([x, z]) => mesh(box(0.08, 0.95, 0.08), green, x, ly + 0.45, z, g));
-  const cap = mesh(new THREE.LatheGeometry([[1.05, 0], [1.0, 0.2], [0.7, 0.45], [0.25, 0.7], [0.05, 0.75]].map(([r, y]) => new THREE.Vector2(r, y)), 8), roofM, head, ly + 0.9, 0, g);
-  cap.rotation.y = Math.PI / 8;
-  mesh(ball(0.16, 10, 8), roofM, head, ly + 1.75, 0, g);
-  mesh(new THREE.ConeGeometry(0.07, 0.6, 8), roofM, head, ly + 2.15, 0, g);
-  // a little pennant at the very top, as a weathervane
-  mesh(cyl(0.025, 0.025, 1.2, 6), green, head, ly + 2.8, 0, g);
-  const flag = mesh(new THREE.PlaneGeometry(0.8, 0.45), std({ color: 0xc67139, rough: 0.9, side: THREE.DoubleSide }), head + 0.42, ly + 3.15, 0, g);
+  oct(0.62).forEach(([x, z]) => mesh(box(0.07, 0.75, 0.07), white, x, ly + 0.35, z, g));
+  lathe([[0.78, 0], [0.82, 0.12], [0.6, 0.35], [0.25, 0.6], [0.06, 0.7]], 16, ly + 0.7);
+  mesh(ball(0.12, 10, 8), roofM, head, ly + 1.45, 0, g);
+  // the finial: a ball and a slim spike
+  const flag = new THREE.Group();
+  flag.position.set(head, ly + 1.55, 0);
+  g.add(flag);
+  mesh(new THREE.ConeGeometry(0.05, 1.1, 8), roofM, 0, 0.55, 0, flag);
+  mesh(ball(0.07, 8, 6), roofM, 0, 0.35, 0, flag);
   // its lights: a ring of bulbs along the eaves, lit warm at dusk and when someone moors
   const kioskM = glow(3.2, 2.1, 0.9);
   for (let i = 0; i < 24; i++) {
@@ -1904,7 +1999,7 @@ export function buildPier(length = 52) {
       [-0.4, 0.4].forEach((off) => (mesh(ball(0.19, 12, 10), lm, x + off, deckH + 3.48, z, g).castShadow = false));
     });
   }
-  return { group: g, flag, lamps, kioskM, kioskGlass };
+  return { group: g, flag, lamps, kioskM, kioskGlass, cafeGlass };
 }
 
 /** what Pip is doing: waving hello, looking out to sea, cheering a find, or asleep */

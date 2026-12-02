@@ -3,11 +3,49 @@
 // of the boat, the camera's course, the page or sound; the portfolio world and the race game both build on it.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { PlaceId } from "../places";
 import { buildBale, buildBuoy, buildGate, buildGroyne, buildGuestHouse, buildHuts, buildLighthouse, buildPalms, buildPavilion, buildPier, buildPip, buildPlanter, buildPlinth, buildRocks, buildSupper, buildTrees, glow, groundShade, type HutProject } from "./models";
-import { NIGHT, type Stage, clamp, reduce, wrap } from "./stage";
+import { NIGHT, type Stage, clamp, coarse, reduce, wrap } from "./stage";
 import { buildBrickFlora, buildBrickLand } from "./brick";
 import { ISLANDS, addClear, addPad, buildShore, buildTerrain, dockFor, heightAt, nearestIsland, scatter, smooth } from "./terrain";
+
+/** Brighton's shingle, stone by stone: rounded flints lying on the beach, thickest where the sea rolls them at the
+ *  water's edge and thinning up toward the downs. The ground's own texture carries the fine gravel; these are the
+ *  stones big enough to see from the boat and to step round on the shore. They cast no shadow: thousands of small
+ *  casters cost the sun's shadow map more than they give, and they sit in the ground's shade anyway. */
+function buildPebbles(I: (typeof ISLANDS)[number]) {
+  const few = coarse ? 0.35 : 1;
+  // the bank the sea works, then the wide flat top of the beach where the supper stands, up to the turf
+  // they lie round the supper too (its boardwalk's skirt hides any beneath it), but keep off the floors of the huts,
+  // the bandstand and the lighthouse, where a stone would poke up through the boards
+  const free = (x: number, z: number) => !SITES.some((s) => s.pad && s.id !== "table" && Math.hypot(x - s.x, z - s.z) < s.pad[0] + 1);
+  const spots = [...scatter(I, Math.round(6000 * few), -0.25, 0.9, 0.7, 41, free), ...scatter(I, Math.round(10000 * few), 0.9, 2.1, 0.5, 43, free)];
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 1));
+  geo.computeVertexNormals(); // smooth: sea-rounded, not chipped
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, envMapIntensity: 0.45 }); // dry flint is dull: it does not mirror the sky
+  const im = new THREE.InstancedMesh(geo, mat, spots.length);
+  // flint in its colours: blue-grey, dark grey, brown, ochre, and now and then a white one of chalk
+  const tones = [[0.3, 0.3, 0.3], [0.19, 0.19, 0.2], [0.38, 0.31, 0.24], [0.46, 0.37, 0.25], [0.27, 0.24, 0.21], [0.66, 0.63, 0.56]];
+  const o = new THREE.Object3D(), c = new THREE.Color();
+  spots.forEach((p, i) => {
+    const h = (k: number) => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const big = h(1) < 0.08, r = big ? 0.16 + h(2) * 0.1 : 0.05 + h(2) * h(3) * 0.13; // most hand-sized, a few cobbles
+    const flat = 0.38 + h(4) * 0.22;
+    o.position.set(p.x, p.y + r * flat * 0.35, p.z); // bedded a little into the beach
+    o.rotation.set((h(5) - 0.5) * 0.3, h(6) * Math.PI * 2, (h(7) - 0.5) * 0.3);
+    o.scale.set(r, r * flat, r * (0.65 + h(8) * 0.3));
+    o.updateMatrix();
+    im.setMatrixAt(i, o.matrix);
+    const t = tones[h(9) < 0.04 ? 5 : Math.floor(h(10) * 5)];
+    c.setRGB(t[0], t[1], t[2]).multiplyScalar(0.85 + h(11) * 0.3);
+    if (p.y < 0.4) c.multiplyScalar(0.8); // still wet from the last wave
+    im.setColorAt(i, c);
+  });
+  im.receiveShadow = true;
+  im.castShadow = false;
+  return im;
+}
 
 /** temp in °C, wind in km/h, from: the compass bearing the wind blows from */
 export type Weather = { temp: number; wind: number; from: number };
@@ -137,6 +175,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
       gr.userData.groyne = 15.5; // its length out to the marker post: the hull keeps clear of it
       scene.add(gr);
     });
+    if (!opts.brick) scene.add(buildPebbles(I));
   }
   const huts = buildHuts(opts.huts, opts.toLet ?? true);
   stand("huts", huts.group, Math.PI / 2); // doors to the sea
@@ -175,6 +214,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
     }
   });
   const markers = new Map<PlaceId, { g: THREE.Group; lamp: THREE.Mesh; beam: THREE.Mesh }>();
+  const BEAM_W = 0.24, BEAM_OP = 0.16, BEAM_PX = 2.5, beamPx = new THREE.Vector2();
   const markerCol = { md: [3.2, 2.3, 0.9], wf: [3.4, 1.5, 0.7], strait: [3.2, 2.3, 0.9] } as const;
   if (opts.markers ?? true) SITES.forEach((s) => {
     if (s.id === "buoy") return;
@@ -187,7 +227,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
     const [r, gr, b] = markerCol[s.island];
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), glow(r, gr, b));
     lamp.position.y = 3.05;
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r / 3, gr / 3, b / 3), transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(BEAM_W / 2, BEAM_W / 2, 60, 8, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r / 3, gr / 3, b / 3), transparent: true, opacity: BEAM_OP, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     beam.position.y = 33;
     g.add(float, post, lamp, beam);
     scene.add(g);
@@ -203,7 +243,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
   {
     const s = site("pier"), d = out(s), at = (k: number) => [s.x + d.x * k, s.z + d.y * k] as const;
     const [ax, az] = at(0), [bx, bz] = at(PIER_LEN - 9), [hx, hz] = at(PIER_LEN - 11), [ex, ez] = at(PIER_LEN + 1);
-    rocks.push({ ax, az, bx, bz, r: 3 }, { ax: hx, az: hz, bx: ex, bz: ez, r: 6.8 });
+    rocks.push({ ax, az, bx, bz, r: 4.4 }, { ax: hx, az: hz, bx: ex, bz: ez, r: 6.8 });
   }
   scene.traverse((o) => {
     if (o.userData.groyne) {
@@ -333,6 +373,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
     pier.lamps.forEach((m, i) => dim(m, ...WARM, (0.12 + 0.88 * Math.max(dusk, seq(awake.pier, i, pier.lamps.length))) * flick(t, i)));
     dim(pier.kioskM, ...WARM, 0.15 + 0.85 * head);
     pier.kioskGlass.emissiveIntensity = head * 2;
+    pier.cafeGlass.emissiveIntensity = dusk * 1.3 + smooth(0.6, 1, awake.pier) * 0.15;
     pier.flag.rotation.y = Math.sin(t * (2.6 + awake.pier * 3)) * 0.3 * bob;
     // the supper table: the festoon comes on and twinkles, the candles catch, and Pip jumps for joy
     dim(supper.festoonM, 3.4, 2.3, 1.0, (0.1 + 0.9 * Math.max(dusk * 0.85, awake.table)) * (Math.max(dusk, awake.table) > 0.3 && !reduce ? 0.86 + 0.14 * Math.sin(t * 13) : 1));
@@ -376,10 +417,19 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
       shore.material.uniforms.time.value = reduce ? 0 : t;
       shore.material.uniforms.light.value = smooth(NIGHT, 6, stage.elev());
       buoy.group.position.y = Math.sin(t * 1.1 + 2) * 0.14 * bob;
+      // a metre's worth of pixels: what one screen pixel spans at a given distance
+      const pxPerM = stage.renderer.getSize(beamPx).y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       markers.forEach((m, id) => {
         m.g.position.y = Math.sin(t * 1.3 + m.g.position.x) * 0.12 * bob;
         // the beam calls from far off and bows out as the boat comes near
-        m.beam.visible = !found.has(id) && Math.hypot(camPos.x - m.g.position.x, camPos.z - m.g.position.z) > 70;
+        const dist = Math.hypot(camPos.x - m.g.position.x, camPos.z - m.g.position.z);
+        m.beam.visible = !found.has(id) && dist > 70;
+        // the beam is thinner than a pixel from far out, so as the boat bobs it fell on a pixel one frame and between
+        // pixels the next, and flickered as the bulbs once did. It is never drawn narrower than BEAM_PX pixels, dimmed
+        // by as much as it is widened, so it gives the same light and only stops winking.
+        const widen = Math.max(1, (BEAM_PX * dist) / (pxPerM * BEAM_W));
+        m.beam.scale.set(widen, 1, widen);
+        (m.beam.material as THREE.MeshBasicMaterial).opacity = BEAM_OP / widen;
       });
       life(t, dt, env);
       pip.group.rotation.y = Math.atan2(camera.position.x - pip.group.position.x, camera.position.z - pip.group.position.z); // Pip waves at whoever is looking

@@ -563,6 +563,6 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
       stage.dispose();
     },
   };
-  if (import.meta.env.DEV) Object.assign(window, { __dp: { api, st, pip: () => { const v = crew.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, crew.group.scale.y * 1.1, 0)).project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, onScreen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; }, skip: () => ((phase = "sailing"), (lit = 1), stage.setSun(DAY, AZ0, true)), tod: (f: number) => ((tod = f * DAY_S), (todHold = true)), r: { renderer: stage.renderer, gtao: stage.gtao, sun: stage.sun, bloom: stage.bloom, THREE } } });
+  if (import.meta.env.DEV) Object.assign(window, { __dp: { api, st, pip: () => { const v = crew.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, crew.group.scale.y * 1.1, 0)).project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, onScreen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; }, skip: () => ((phase = "sailing"), (lit = 1), stage.setSun(DAY, AZ0, true)), tod: (f: number) => ((tod = f * DAY_S), (todHold = true)), r: { renderer: stage.renderer, gtao: stage.gtao, sun: stage.sun, bloom: stage.bloom, water: stage.water, THREE } } });
   return api;
 }
