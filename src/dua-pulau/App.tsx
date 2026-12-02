@@ -54,7 +54,7 @@ function firstShip(): ShipId {
   } catch {
     /* no storage */
   }
-  return id === "first" || id === "cruising" || id === "lattuq" || (id === "yard" && YARD) ? id : "today";
+  return id === "first" || id === "cruising" || id === "lattuq" || id === "welenreng" || (id === "yard" && YARD) ? id : "today";
 }
 
 export function App() {

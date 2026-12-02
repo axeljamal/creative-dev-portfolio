@@ -87,6 +87,7 @@ export const SHIPS = [
   { id: "first", name: "The first pinisi", line: "Varnished teak with a white strake, and a low deckhouse" },
   { id: "cruising", name: "The cruising pinisi", line: "A white hull with portholes, and a two-storey deckhouse" },
   { id: "lattuq", name: "Batara Lattuq's golden ship", line: "From I La Galigo: a gold hull, an ivory outrigger, and one sail of his teal cloth with gold naga" },
+  { id: "welenreng", name: "The Wélenréng, Sawérigading's flagship", line: "From I La Galigo: three gold masts, sails of his red and gold patola silk, double outriggers and a rank of oars" },
 ] as const;
 
 /** choose the ship to sail; the last choice is your own, built in the yard (or a way to go and build her) */

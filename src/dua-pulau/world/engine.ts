@@ -33,7 +33,7 @@ export type WorldEvents = {
 /** where the camera follows her from: off the stern quarter, or broadside from either side */
 export type BoatView = "astern" | "starboard" | "port";
 /** the ship she sails: today's pinisi, the two before it (as the Regatta's rivals sail them), or a boat from Pinisi Yard */
-export type ShipId = "today" | "first" | "cruising" | "lattuq" | "yard";
+export type ShipId = "today" | "first" | "cruising" | "lattuq" | "welenreng" | "yard";
 /** what a ship must carry for this world: her lamp's place, and Pip's at the bow and up astern */
 type Ship = Built & { lampAt: THREE.Object3D; pipBow: THREE.Object3D; pipStern: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial; /** how far out from her centreline anything stands on her starboard side (an outrigger), past the hull */ reach?: number };
 export type DayPart = "First light" | "Morning" | "Midday" | "Afternoon" | "Golden hour" | "Dusk" | "Night";
@@ -582,6 +582,9 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
         // a ship from I La Galigo, built from its reference panel
         const m = await import("./galigo");
         build = () => m.buildLattuqShip() as unknown as Ship;
+      } else if (id === "welenreng") {
+        const m = await import("./galigo");
+        build = () => m.buildWelenrengShip() as unknown as Ship;
       } else if (id === "yard" && design) {
         const m = await import("../../yard/boat");
         build = () => m.buildYardPinisi(design);
