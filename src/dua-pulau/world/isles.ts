@@ -50,7 +50,7 @@ function buildPebbles(I: (typeof ISLANDS)[number]) {
 
 /** temp in °C, wind in km/h, from: the compass bearing the wind blows from */
 export type Weather = { temp: number; wind: number; from: number };
-export type Site = { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number; pad?: [number, number]; view: [number, number]; /** how far out to sea from the site the camera should look (the pier's head) */ focus?: number; dock?: { x: number; z: number }; /** where she lies when moored here, tied up alongside: her centre and heading */ berth?: { x: number; z: number; yaw: number } };
+export type Site = { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number; pad?: [number, number]; view: [number, number]; /** how far out to sea from the site the camera should look (the pier's head) */ focus?: number; dock?: { x: number; z: number }; /** where she lies when moored here, tied up alongside: her centre and heading */ berth?: { x: number; z: number; yaw: number; /** away from the jetty, toward open water */ nx: number; nz: number } };
 const PIER_LEN = 52;
 /** how far out along the landing stage her midships lies when she is tied up */
 const BERTH_AT = 42;
@@ -215,7 +215,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
         // alongside the landing stage's berth side, bow to the shore, as she would come in
         const d = out(s), a = BERTH_AT, o = pier.width / 2 + 0.5 + beamAt(0) + 0.3;
         s.dock = { x: s.x + d.x * a - d.y * o, z: s.z + d.y * a + d.x * o };
-        s.berth = { ...s.dock, yaw: Math.atan2(d.y, -d.x) };
+        s.berth = { ...s.dock, yaw: Math.atan2(d.y, -d.x), nx: -d.y, nz: d.x };
       } else s.dock = dockFor(s.x, s.z, 20);
     }
   });

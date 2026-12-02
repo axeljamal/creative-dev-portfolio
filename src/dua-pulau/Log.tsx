@@ -81,11 +81,12 @@ export function Log({ visited, first, onSail, onClose, brick = false }: { visite
   );
 }
 
-/** the ships she can sail: today's pinisi, the two she was before, and a boat of your own from Pinisi Yard */
+/** the ships she can sail: today's pinisi, the two she was before, ships from I La Galigo, and a boat of your own from Pinisi Yard */
 export const SHIPS = [
   { id: "today", name: "Today's pinisi", line: "Cream topsides, and the studio's sun on her mainsail" },
   { id: "first", name: "The first pinisi", line: "Varnished teak with a white strake, and a low deckhouse" },
   { id: "cruising", name: "The cruising pinisi", line: "A white hull with portholes, and a two-storey deckhouse" },
+  { id: "lattuq", name: "Batara Lattuq's golden ship", line: "From I La Galigo: a gold hull, an ivory outrigger, and one sail of his teal cloth with gold naga" },
 ] as const;
 
 /** choose the ship to sail; the last choice is your own, built in the yard (or a way to go and build her) */

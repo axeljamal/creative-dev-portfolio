@@ -11,7 +11,7 @@ import { buildLamp, buildPip, type PipMood } from "./models";
 import { pilot, type PilotMem } from "./pilot";
 import { AZ0, DAY, DAY_S, NIGHT, NIGHT_S, clamp, createStage, reduce, wrap } from "./stage";
 import { ISLANDS, heightAt, smooth } from "./terrain";
-import { createVessel, stepHull, type Built, type Vessel } from "./vessel";
+import { beamAt, createVessel, stepHull, type Built, type Vessel } from "./vessel";
 import { handling, type Design } from "../../yard/design";
 
 export type WorldEvents = {
@@ -33,9 +33,9 @@ export type WorldEvents = {
 /** where the camera follows her from: off the stern quarter, or broadside from either side */
 export type BoatView = "astern" | "starboard" | "port";
 /** the ship she sails: today's pinisi, the two before it (as the Regatta's rivals sail them), or a boat from Pinisi Yard */
-export type ShipId = "today" | "first" | "cruising" | "yard";
+export type ShipId = "today" | "first" | "cruising" | "lattuq" | "yard";
 /** what a ship must carry for this world: her lamp's place, and Pip's at the bow and up astern */
-type Ship = Built & { lampAt: THREE.Object3D; pipBow: THREE.Object3D; pipStern: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial };
+type Ship = Built & { lampAt: THREE.Object3D; pipBow: THREE.Object3D; pipStern: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial; /** how far out from her centreline anything stands on her starboard side (an outrigger), past the hull */ reach?: number };
 export type DayPart = "First light" | "Morning" | "Midday" | "Afternoon" | "Golden hour" | "Dusk" | "Night";
 /** what a chart of these waters needs: each island's shoreline and where each place lies (x east, z south) */
 export type Chart = { isles: { id: "md" | "wf"; shore: [number, number][] }[]; places: { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number }[] };
@@ -200,9 +200,10 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
     // tied up at a berth: she warps in alongside, turns to lie with it, and stays there till she casts off
     const berth = moored?.berth;
     if (berth) {
-      const k = reduce ? 1 : Math.min(1, dt * 0.7);
-      st.x += (berth.x - st.x) * k;
-      st.z += (berth.z - st.z) * k;
+      // (she lies starboard side to; a ship with an outrigger there lies that much further off, its float clear of the jetty)
+      const k = reduce ? 1 : Math.min(1, dt * 0.7), off = Math.max(0, (pinisi.reach ?? 0) - beamAt(0));
+      st.x += (berth.x + berth.nx * off - st.x) * k;
+      st.z += (berth.z + berth.nz * off - st.z) * k;
       st.yaw += wrap(berth.yaw - st.yaw) * k;
       st.v = 0;
       st.roll *= 1 - k;
@@ -577,6 +578,10 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
       if (id === "first" || id === "cruising") {
         const m = await import("../../race/boats");
         build = () => (id === "first" ? m.buildOriginalPinisi() : m.buildCruisingPinisi()) as Ship;
+      } else if (id === "lattuq") {
+        // a ship from I La Galigo, built from its reference panel
+        const m = await import("./galigo");
+        build = () => m.buildLattuqShip() as unknown as Ship;
       } else if (id === "yard" && design) {
         const m = await import("../../yard/boat");
         build = () => m.buildYardPinisi(design);
