@@ -8,6 +8,7 @@ import type { PlaceId } from "../places";
 import { buildBale, buildBuoy, buildGate, buildGroyne, buildGuestHouse, buildHuts, buildLighthouse, buildPalms, buildPavilion, buildPier, buildPip, buildPlanter, buildPlinth, buildRocks, buildSupper, buildTrees, glow, groundShade, type HutProject } from "./models";
 import { NIGHT, type Stage, clamp, coarse, reduce, wrap } from "./stage";
 import { buildBrickFlora, buildBrickLand } from "./brick";
+import { beamAt } from "./hull";
 import { ISLANDS, addClear, addPad, buildShore, buildTerrain, dockFor, heightAt, nearestIsland, scatter, smooth } from "./terrain";
 
 /** Brighton's shingle, stone by stone: rounded flints lying on the beach, thickest where the sea rolls them at the
@@ -49,8 +50,10 @@ function buildPebbles(I: (typeof ISLANDS)[number]) {
 
 /** temp in °C, wind in km/h, from: the compass bearing the wind blows from */
 export type Weather = { temp: number; wind: number; from: number };
-export type Site = { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number; pad?: [number, number]; view: [number, number]; /** how far out to sea from the site the camera should look (the pier's head) */ focus?: number; dock?: { x: number; z: number } };
+export type Site = { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number; pad?: [number, number]; view: [number, number]; /** how far out to sea from the site the camera should look (the pier's head) */ focus?: number; dock?: { x: number; z: number }; /** where she lies when moored here, tied up alongside: her centre and heading */ berth?: { x: number; z: number; yaw: number } };
 const PIER_LEN = 52;
+/** how far out along the landing stage her midships lies when she is tied up */
+const BERTH_AT = 42;
 // where everything stands. pad: [radius, height]. view: [distance, height] of the camera when moored there.
 const SITES: Site[] = [
   { id: "gate", island: "md", x: -70, z: 12, pad: [14, 2.4], view: [46, 12] },
@@ -58,7 +61,8 @@ const SITES: Site[] = [
   { id: "bale", island: "md", x: -150, z: 38, pad: [12, 3], view: [46, 13] },
   { id: "guesthouse", island: "md", x: -176, z: -18, pad: [19, 3], view: [44, 11] },
   { id: "barong", island: "md", x: -98, z: 46, pad: [8, 3.4], view: [26, 8] },
-  { id: "pier", island: "wf", x: 72, z: 22, pad: [7, 3.1], view: [34, 11], focus: PIER_LEN - 6 },
+  // the bandstand on its round of promenade, its landing stage running out to sea
+  { id: "pier", island: "wf", x: 72, z: 22, pad: [17, 3.1], view: [38, 12] },
   // down on the shingle at the top of the beach, below the downs
   { id: "table", island: "wf", x: 105.5, z: -45.6, pad: [10, 1.5], view: [21, 6.5] },
   { id: "huts", island: "wf", x: 128, z: 56, pad: [16, 2.3], view: [38, 9] },
@@ -140,7 +144,7 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
   stand("guesthouse", guest.group);
   const plinth = buildPlinth();
   stand("barong", plinth.group);
-  const pier = buildPier(PIER_LEN);
+  const pier = buildPier(PIER_LEN, site("pier").pad![1]);
   stand("pier", pier.group);
   pier.group.position.y = 0;
   const supper = buildSupper();
@@ -208,8 +212,10 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
   SITES.forEach((s) => {
     if (!s.dock) {
       if (s.id === "pier") {
-        const d = out(s);
-        s.dock = { x: s.x + d.x * (PIER_LEN + 4), z: s.z + d.y * (PIER_LEN + 4) + 17 };
+        // alongside the landing stage's berth side, bow to the shore, as she would come in
+        const d = out(s), a = BERTH_AT, o = pier.width / 2 + 0.5 + beamAt(0) + 0.3;
+        s.dock = { x: s.x + d.x * a - d.y * o, z: s.z + d.y * a + d.x * o };
+        s.berth = { ...s.dock, yaw: Math.atan2(d.y, -d.x) };
       } else s.dock = dockFor(s.x, s.z, 20);
     }
   });
@@ -219,7 +225,9 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
   if (opts.markers ?? true) SITES.forEach((s) => {
     if (s.id === "buoy") return;
     const g = new THREE.Group(), d = out(s);
-    g.position.set(s.dock!.x - d.x * 9, 0, s.dock!.z - d.y * 9);
+    // the landing stage's float lies just off its seaward end, clear of the berth
+    if (s.id === "pier") g.position.set(s.x + d.x * (pier.end + 5), 0, s.z + d.y * (pier.end + 5));
+    else g.position.set(s.dock!.x - d.x * 9, 0, s.dock!.z - d.y * 9);
     const float = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 1.1, 14), new THREE.MeshStandardMaterial({ color: s.island === "md" ? 0x7a1f14 : 0xc67139, roughness: 0.5 }));
     float.position.y = 0.2;
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x26302d, roughness: 0.6 }));
@@ -242,8 +250,9 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
   dot(site("buoy").x, site("buoy").z, 3);
   {
     const s = site("pier"), d = out(s), at = (k: number) => [s.x + d.x * k, s.z + d.y * k] as const;
-    const [ax, az] = at(0), [bx, bz] = at(PIER_LEN - 9), [hx, hz] = at(PIER_LEN - 11), [ex, ez] = at(PIER_LEN + 1);
-    rocks.push({ ax, az, bx, bz, r: 4.4 }, { ax: hx, az: hz, bx: ex, bz: ez, r: 6.8 });
+    // the landing stage, from the promenade's sea wall to its end (the promenade itself is land)
+    const [ax, az] = at(12), [bx, bz] = at(pier.end);
+    rocks.push({ ax, az, bx, bz, r: pier.width / 2 + 0.5 });
   }
   scene.traverse((o) => {
     if (o.userData.groyne) {

@@ -1802,79 +1802,68 @@ const borderT = tex(64, 32, (g, w, h) => {
 });
 const cutout = (t: THREE.Texture) => new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55 });
 
-/** The bandstand: Brighton's octagonal Victorian bandstand on its iron legs, reached by a long tiled walkway with
- *  white scroll railings and green handrails. Laid out as the pier was, out to sea along +x, so mooring, the
- *  camera and the hull's course round it are unchanged. */
-export function buildPier(length = 52) {
-  const g = new THREE.Group();
-  const deckH = 3.3, head = length - 5, R = 6.2, walkEnd = head - R + 0.4, W = 4.6;
+/** The bandstand and its landing stage. Brighton's octagonal Victorian bandstand stands as the real one does, on the
+ *  paved promenade, its café in the storey below and a stair up to the platform; from the promenade's edge a timber
+ *  jetty runs out to sea along +x, with bollards and fenders down its berth side (+z), where the pinisi lies alongside.
+ *  ground: the promenade's height (the group stands at sea level). */
+export function buildPier(length = 52, ground = 3.1) {
+  const root = new THREE.Group();
   const green = std({ color: 0x2f5d47, rough: 0.45, metal: 0.35 }), white = M.white;
   const spanM = cutout(spandrelT);
-  // the iron legs, braced, standing in the shallows
-  for (let x = 3; x < walkEnd; x += 5.5)
-    [-1, 1].forEach((s) => {
-      mesh(cyl(0.16, 0.18, deckH + 8, 8), green, x, deckH / 2 - 4, s * (W / 2 - 0.3), g);
-      spar(V(x, deckH - 0.2, s * (W / 2 - 0.3)), V(x, deckH - 2.6, -s * (W / 2 - 0.3)), 0.05, green, g);
-    });
-  // the walkway: tiles edged in diamonds, a white fretwork skirt along its side
-  mesh(box(walkEnd, 0.32, W), white, walkEnd / 2, deckH - 0.16, 0, g);
-  const walk = mesh(new THREE.PlaneGeometry(walkEnd, W - 1.1), std({ map: rep(floorT, walkEnd / 4, (W - 1.1) / 4), rough: 0.6 }), walkEnd / 2, deckH + 0.005, 0, g);
-  walk.rotation.x = -Math.PI / 2;
-  [-1, 1].forEach((s) => {
-    const b = mesh(new THREE.PlaneGeometry(walkEnd, 0.45), std({ map: rep(borderT, walkEnd / 0.9, 1), rough: 0.55 }), walkEnd / 2, deckH + 0.006, s * (W / 2 - 0.78), g);
-    b.rotation.x = -Math.PI / 2;
-    const sk = mesh(new THREE.PlaneGeometry(walkEnd, 0.5), cutout(rep(crestT, walkEnd / 1.6, 1)), walkEnd / 2, deckH - 0.55, s * (W / 2 + 0.01), g);
-    sk.rotation.x = Math.PI;
-  });
-  /** a run of railing from a to b at the deck's height: scroll panels, a green handrail, green posts with finials */
-  const railRun = (ax: number, az: number, bx: number, bz: number) => {
+  /** a run of railing from a to b at height y: scroll panels, a green handrail, green posts with finials */
+  const railRun = (ax: number, az: number, bx: number, bz: number, y: number, par: THREE.Object3D) => {
     const l = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bz - az, bx - ax), n = Math.max(1, Math.round(l / 1.3));
-    const p = mesh(new THREE.PlaneGeometry(l, 0.95), cutout(rep(railT, n, 1)), (ax + bx) / 2, deckH + 0.55, (az + bz) / 2, g);
+    const p = mesh(new THREE.PlaneGeometry(l, 0.95), cutout(rep(railT, n, 1)), (ax + bx) / 2, y + 0.55, (az + bz) / 2, par);
     p.rotation.y = -ang;
     p.castShadow = false;
-    const r = mesh(box(l + 0.1, 0.1, 0.14), green, (ax + bx) / 2, deckH + 1.08, (az + bz) / 2, g);
+    const r = mesh(box(l + 0.1, 0.1, 0.14), green, (ax + bx) / 2, y + 1.08, (az + bz) / 2, par);
     r.rotation.y = -ang;
     const posts = Math.max(1, Math.round(l / 3.2));
     for (let k = 0; k <= posts; k++) {
       const x = ax + ((bx - ax) * k) / posts, z = az + ((bz - az) * k) / posts;
-      mesh(box(0.14, 1.15, 0.14), green, x, deckH + 0.58, z, g);
-      mesh(ball(0.1, 8, 6), green, x, deckH + 1.25, z, g);
-      mesh(new THREE.ConeGeometry(0.05, 0.2, 6), green, x, deckH + 1.42, z, g);
+      mesh(box(0.14, 1.15, 0.14), green, x, y + 0.58, z, par);
+      mesh(ball(0.1, 8, 6), green, x, y + 1.25, z, par);
+      mesh(new THREE.ConeGeometry(0.05, 0.2, 6), green, x, y + 1.42, z, par);
     }
   };
-  // the café stair: from a landing beside the walkway, down along its side to the bandstand's stone footing and
-  // round to the café door, which stands at the foot of the walkway like the real one's on the lower promenade
-  const rise = deckH - 0.3, n = 17, tread = 0.3, run = n * tread, sw = 1.4, sz = W / 2 + 0.06 + sw / 2;
-  const stairBot = head - R - 0.2, stairTop = stairBot - run, landing = 1.4;
-  [-1, 1].forEach((s) => {
-    const z = s * (W / 2 - 0.08);
-    if (s < 0) railRun(0.4, z, walkEnd, z);
-    else {
-      railRun(0.4, z, stairTop - landing, z);
-      railRun(stairTop, z, walkEnd, z);
-    }
-  });
-  {
-    const stoneM = std({ color: 0xc9c2b4, rough: 0.85 }), lo = -1.2;
-    mesh(box(landing, deckH - lo, sw), stoneM, stairTop - landing / 2, (deckH + lo) / 2, sz, g);
-    for (let k = 0; k < n; k++) {
-      const top = deckH - (k + 1) * (rise / n), x = stairTop + (k + 0.5) * tread;
-      mesh(box(tread, top - lo, sw), stoneM, x, (top + lo) / 2, sz, g);
-      mesh(box(tread + 0.02, 0.04, sw + 0.02), white, x - 0.01, top - 0.02, sz, g).castShadow = false; // the nosing
-    }
-    // the landing on the footing that leads under the walkway to the door
-    const doorX = head - (R - 0.9) * Math.cos(Math.PI / 8), x0 = stairBot - 0.4, z0 = -0.9, z1 = sz + sw / 2;
-    mesh(box(doorX - x0, 1.5, z1 - z0), stoneM, (x0 + doorX) / 2, 0.3 - 0.75, (z0 + z1) / 2, g);
-    // the outer handrail, on green posts, following the flight down, and round the top landing
-    const oz = sz + sw / 2 - 0.06;
-    railRun(stairTop - landing, oz, stairTop, oz);
-    spar(V(stairTop, deckH + 1.08, oz), V(stairBot, 0.3 + 1.08, oz), 0.05, green, g);
-    for (let k = 0; k <= 4; k++) {
-      const t = k / 4;
-      mesh(box(0.12, 1.0, 0.12), green, stairTop + run * t, deckH + (0.3 - deckH) * t + 0.55, oz, g);
-    }
-    mesh(ball(0.1, 8, 6), green, stairBot, 0.3 + 1.2, oz, g);
+
+  // ---- the promenade: a round of paving on a stone sea wall, Brighton's pale turquoise railings along its seaward edge
+  const P = 13, G = ground;
+  const wallM = std({ map: rep(parasT, 10, 1), color: 0xbab3a5, rough: 0.95 });
+  mesh(cyl(P, P + 0.6, G + 4, 32), wallM, 0, (G - 4) / 2, 0, root);
+  const pave = mesh(new THREE.CircleGeometry(P - 0.35, 32), std({ map: rep(paverT, 7, 7), rough: 0.8, bump: 0.4 }), 0, G + 0.01, 0, root);
+  pave.rotation.x = -Math.PI / 2;
+  const kerb = mesh(new THREE.RingGeometry(P - 0.4, P + 0.02, 32, 1), std({ color: 0xd8d2c4, rough: 0.8 }), 0, G + 0.015, 0, root);
+  kerb.rotation.x = -Math.PI / 2;
+  const blue = std({ color: 0x67aea6, rough: 0.5, metal: 0.3 });
+  const JW = 3.6, gap = Math.asin((JW / 2 + 0.4) / P); // the opening for the jetty
+  for (let i = 0; i < 40; i++) {
+    const a0 = -Math.PI * 0.55 + (i / 40) * Math.PI * 1.1, a1 = a0 + (Math.PI * 1.1) / 40;
+    if (Math.abs(a0) < gap || Math.abs(a1) < gap || (a0 < 0 && a1 > 0)) continue;
+    const r = P - 0.25, [x0, z0, x1, z1] = [Math.cos(a0) * r, Math.sin(a0) * r, Math.cos(a1) * r, Math.sin(a1) * r];
+    mesh(box(0.1, 1.05, 0.1), blue, x0, G + 0.53, z0, root);
+    [0.5, 1.02].forEach((h) => {
+      const rl = mesh(box(Math.hypot(x1 - x0, z1 - z0), h > 1 ? 0.08 : 0.05, 0.06), blue, (x0 + x1) / 2, G + h, (z0 + z1) / 2, root);
+      rl.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+    });
   }
+  // benches facing the sea, either side of the jetty's head of steps
+  [-1, 1].forEach((sd) => {
+    const a = sd * 0.62, x = Math.cos(a) * (P - 2.2), z = Math.sin(a) * (P - 2.2);
+    const bench = new THREE.Group();
+    bench.position.set(x, G, z);
+    bench.rotation.y = -a;
+    root.add(bench);
+    mesh(box(0.5, 0.06, 2.2), M.teak, 0, 0.45, 0, bench);
+    mesh(box(0.06, 0.45, 2.2), M.teak, -0.26, 0.78, 0, bench);
+    [-0.95, 0.95].forEach((zz) => mesh(box(0.5, 0.45, 0.06), green, 0, 0.22, zz, bench));
+  });
+
+  // ---- the bandstand itself, standing on the promenade
+  const g = new THREE.Group();
+  g.position.y = G;
+  root.add(g);
+  const deckH = 3.3, head = 0, R = 6.2;
   // the platform: an octagon of tiles with its diamond border, a fretwork skirt below, railed all round but for the way in
   const oct = (r: number) => Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2 + Math.PI / 8; return [head + Math.cos(a) * r, Math.sin(a) * r] as const; });
   const plat = mesh(cyl(R, R, 0.34, 8), white, head, deckH - 0.17, 0, g);
@@ -1886,18 +1875,16 @@ export function buildPier(length = 52) {
   const skirt = mesh(new THREE.CylinderGeometry(R + 0.01, R + 0.01, 0.6, 8, 1, true), cutout(rep(crestT, 16, 1)), head, deckH - 0.6, 0, g);
   skirt.rotation.set(Math.PI, Math.PI / 8, 0);
   // under the platform, as on the seafront since the 2009 restoration: an octagonal storey of grey rendered block
-  // (the café), a tall window in each face and a green door facing out to sea, on a stone footing in the shallows
+  // (the café), a tall window in each face and a green door opening onto the promenade on the seaward side
   const cafeGlass = new THREE.MeshStandardMaterial({ color: 0x1c2224, roughness: 0.12, metalness: 0.4, emissive: 0xffb866, emissiveIntensity: 0 });
   const wallR = R - 0.9, wallH = deckH - 0.34;
-  const foot = mesh(cyl(wallR + 0.5, wallR + 0.9, 4, 8), M.stone, head, -1.7, 0, g);
-  foot.rotation.y = Math.PI / 8;
   const wall = mesh(cyl(wallR, wallR, wallH, 8), std({ map: rep(plasterT, 4, 1), color: 0xb2ab9f, rough: 0.9 }), head, wallH / 2, 0, g);
   wall.rotation.y = Math.PI / 8;
   const face = 2 * wallR * Math.sin(Math.PI / 8); // one face's width
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2, d = wallR * Math.cos(Math.PI / 8) + 0.08;
-    // the door faces the shore, under the walkway's end, as the real café opens onto the promenade
-    const x = head + Math.cos(a) * d, z = Math.sin(a) * d, door = Math.cos(a) < -0.9;
+    const x = head + Math.cos(a) * d, z = Math.sin(a) * d, door = i === 0;
+    if (Math.cos(a) < -0.9) continue; // the face behind the stair
     const w = door ? 1.1 : face * 0.5, hh = door ? 2.1 : 1.6, y = door ? 1.25 : 1.6;
     const pane = mesh(new THREE.PlaneGeometry(w, hh), door ? std({ color: 0x24563f, rough: 0.5 }) : cafeGlass, x, y, z, g);
     pane.rotation.y = Math.PI / 2 - a;
@@ -1914,8 +1901,8 @@ export function buildPier(length = 52) {
   const o = oct(R - 0.1);
   for (let i = 0; i < 8; i++) {
     const [ax, az] = o[i], [bx, bz] = o[(i + 1) % 8];
-    if ((ax + bx) / 2 < head - R * 0.8) continue; // the side facing the shore stays open to the walkway
-    railRun(ax, az, bx, bz);
+    if ((ax + bx) / 2 < head - R * 0.8) continue; // the landward side stays open to the stair
+    railRun(ax, az, bx, bz, deckH, g);
   }
   // the bandstand: eight slim green columns with white bases and capitals, lace between them, a white and green
   // fascia under cresting, a bell roof of dark green and a lantern on top
@@ -1987,19 +1974,79 @@ export function buildPier(length = 52) {
     const a = (i / 24) * Math.PI * 2;
     mesh(ball(0.09, 8, 6), kioskM, head + Math.cos(a) * (eaveR - 0.25), top - 0.05, Math.sin(a) * (eaveR - 0.25), g).castShadow = false;
   }
-  // lamp standards down the walkway, in the same green, with white globes
-  const lamps: THREE.MeshBasicMaterial[] = []; // shore first
-  for (let x = 5; x < walkEnd - 4; x += 9) {
-    const lm = glow(3.2, 2.1, 0.9);
-    lamps.push(lm);
-    [-1, 1].forEach((s) => {
-      const z = s * (W / 2 + 0.05);
-      mesh(cyl(0.07, 0.1, 3.3, 8), green, x, deckH + 1.8, z, g);
-      mesh(box(0.9, 0.06, 0.06), green, x, deckH + 3.3, z, g);
-      [-0.4, 0.4].forEach((off) => (mesh(ball(0.19, 12, 10), lm, x + off, deckH + 3.48, z, g).castShadow = false));
+  // the stair from the promenade up to the platform's open side, stone steps with white nosings, green handrails
+  {
+    const n = 19, tread = 0.3, sw = 2.4, topX = -R * Math.cos(Math.PI / 8) + 0.05, stoneM = std({ color: 0xc9c2b4, rough: 0.85 });
+    for (let k = 0; k < n; k++) {
+      const t = deckH - (k + 1) * (deckH / n), x = topX - (k + 0.5) * tread;
+      mesh(box(tread, t + 0.02, sw), stoneM, x, t / 2, 0, g);
+      mesh(box(tread + 0.02, 0.04, sw + 0.02), white, x - 0.01, t - 0.02, 0, g).castShadow = false;
+    }
+    const botX = topX - n * tread;
+    [-1, 1].forEach((sd) => {
+      const z = sd * (sw / 2 + 0.05);
+      spar(V(topX, deckH + 1.05, z), V(botX, 1.05, z), 0.05, green, g);
+      for (let k = 0; k <= 4; k++) mesh(box(0.1, 1.0, 0.1), green, topX + (botX - topX) * (k / 4), deckH * (1 - k / 4) + 0.5, z, g);
     });
   }
-  return { group: g, flag, lamps, kioskM, kioskGlass, cafeGlass };
+
+  // ---- the landing stage: a timber jetty out from the promenade, down a ramp to a deck a man's height above the sea
+  const J = 1.7, E = length + 6, x0 = P - 0.6, rampEnd = x0 + 9;
+  const deck = (xa: number, ya: number, xb: number, yb: number) => {
+    const l = Math.hypot(xb - xa, yb - ya);
+    const d = mesh(box(l, 0.28, JW), std({ map: rep(plankT, l / 4, 1), color: 0xa98763, rough: 0.85, bump: 0.3 }), (xa + xb) / 2, (ya + yb) / 2 - 0.14, 0, root);
+    d.rotation.z = Math.atan2(yb - ya, xb - xa);
+  };
+  deck(x0, G, rampEnd, J);
+  deck(rampEnd, J, E, J);
+  const yAt = (x: number) => (x < rampEnd ? G + ((J - G) * (x - x0)) / (rampEnd - x0) : J);
+  // its piles, braced, and a heavy timber wale along the berth side with fenders where the hull lies
+  const pileM = M.darkWood;
+  for (let x = x0 + 3; x <= E - 0.3; x += 4) {
+    const top = yAt(x) - 0.28;
+    [-1, 1].forEach((sd) => mesh(cyl(0.2, 0.22, top + 7, 8), pileM, x, (top - 7) / 2, sd * (JW / 2 - 0.15), root));
+    spar(V(x, top - 0.3, -(JW / 2 - 0.15)), V(x, -1.2, JW / 2 - 0.15), 0.07, pileM, root);
+  }
+  mesh(box(E - rampEnd, 0.35, 0.25), pileM, (E + rampEnd) / 2, J - 0.3, JW / 2 + 0.1, root);
+  for (let x = rampEnd + 2; x < E; x += 2.5) mesh(box(0.25, 2.2, 0.2), std({ color: 0x2a2522, rough: 0.9 }), x, J - 1.3, JW / 2 + 0.3, root);
+  // cast-iron bollards down the berth side, and a cleat between each pair
+  const ironM = std({ color: 0x1d1f20, rough: 0.55, metal: 0.5 });
+  for (let x = rampEnd + 3; x < E - 0.5; x += 6) {
+    const z = JW / 2 - 0.35;
+    mesh(cyl(0.17, 0.21, 0.5, 12), ironM, x, J + 0.25, z, root);
+    mesh(cyl(0.26, 0.24, 0.1, 12), ironM, x, J + 0.53, z, root);
+    mesh(box(0.5, 0.06, 0.08), ironM, x + 3, J + 0.12, z + 0.05, root);
+  }
+  // a ladder down to the water, and a life ring on its post at the end
+  {
+    const lx = rampEnd + 13.5, lz = JW / 2 + 0.45;
+    [-0.25, 0.25].forEach((o) => mesh(box(0.06, J + 1.6, 0.06), ironM, lx + o, (J + 1.6) / 2 - 0.6, lz, root));
+    for (let y = -0.4; y < J; y += 0.35) mesh(box(0.5, 0.04, 0.04), ironM, lx, y, lz, root);
+    mesh(box(0.1, 1.3, 0.1), white, E - 0.6, J + 0.65, -(JW / 2 - 0.3), root);
+    const ring = mesh(new THREE.TorusGeometry(0.32, 0.08, 8, 20), std({ color: 0xe8662e, rough: 0.6 }), E - 0.6, J + 0.95, -(JW / 2 - 0.42), root);
+    ring.castShadow = false;
+  }
+  // white scroll railings along the jetty's landward side and down the ramp; the berth side stays open to the ship
+  railRun(rampEnd, -(JW / 2 - 0.08), E - 0.1, -(JW / 2 - 0.08), J, root);
+  railRun(E - 0.1, -(JW / 2 - 0.08), E - 0.1, JW / 2 - 0.4, J, root);
+  [-1, 1].forEach((sd) => {
+    const z = sd * (JW / 2 - 0.08);
+    spar(V(x0, G + 1.05, z), V(rampEnd, J + 1.05, z), 0.05, green, root);
+    for (let k = 0; k <= 3; k++) {
+      const x = x0 + ((rampEnd - x0) * k) / 3;
+      mesh(box(0.12, 1.1, 0.12), green, x, yAt(x) + 0.55, z, root);
+    }
+  });
+  // lamp standards down the jetty's landward side, in the bandstand's green, with white globes
+  const lamps: THREE.MeshBasicMaterial[] = []; // shore first
+  for (let x = rampEnd + 1; x < E; x += 9) {
+    const lm = glow(3.2, 2.1, 0.9), z = -(JW / 2 + 0.05);
+    lamps.push(lm);
+    mesh(cyl(0.07, 0.1, 3.3, 8), green, x, J + 1.65, z, root);
+    mesh(box(0.06, 0.06, 0.9), green, x, J + 3.3, z, root);
+    [-0.4, 0.4].forEach((off) => (mesh(ball(0.19, 12, 10), lm, x, J + 3.48, z + off, root).castShadow = false));
+  }
+  return { group: root, flag, lamps, kioskM, kioskGlass, cafeGlass, /** the jetty's seaward end and its width */ end: E, width: JW };
 }
 
 /** what Pip is doing: waving hello, looking out to sea, cheering a find, or asleep */

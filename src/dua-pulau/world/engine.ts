@@ -197,6 +197,17 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
 
   const ray = new THREE.Raycaster(), seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
   function sail(dt: number) {
+    // tied up at a berth: she warps in alongside, turns to lie with it, and stays there till she casts off
+    const berth = moored?.berth;
+    if (berth) {
+      const k = reduce ? 1 : Math.min(1, dt * 0.7);
+      st.x += (berth.x - st.x) * k;
+      st.z += (berth.z - st.z) * k;
+      st.yaw += wrap(berth.yaw - st.yaw) * k;
+      st.v = 0;
+      st.roll *= 1 - k;
+      return;
+    }
     let turn = 0, thrust = 0, swing = 0; // swing: under her own pilot she may turn smartly even with little way on
     if (auto) {
       // steer for the mooring (the pilot rounds whatever is in the way); close enough, she has arrived
