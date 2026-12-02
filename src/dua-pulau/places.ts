@@ -41,7 +41,11 @@ export const PLACES: Place[] = [
     quest: "See the Pattern Studio",
     blurb: "The studio's mark, a pavilion by the sea, built solid: five roofs of black thatch over the Pattern Studio.",
     study: study("Marea Dvīpa Pattern Studio"),
-    links: [],
+    links: [
+      // the studio's Gallery: one exhibition a season (Wé Tenridio this winter), walked in 3D
+      { label: "Walk the Gallery", href: "https://marea-dvipa.uk/gallery" },
+      { label: "Open the Pattern Studio", href: "https://marea-dvipa.uk/#studio" },
+    ],
   },
   {
     id: "bale",
