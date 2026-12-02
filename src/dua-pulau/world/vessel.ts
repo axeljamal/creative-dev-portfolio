@@ -3,7 +3,7 @@
 // the race game sails several, tinted, and a translucent ghost of a past run.
 import * as THREE from "three";
 import type { Hull } from "./hull";
-import { buildPinisi } from "./models";
+import { HULL_CREAM, buildPinisi } from "./models";
 import { reduce } from "./stage";
 
 export { beamAt, stepHull, type Hull, type Steer } from "./hull";
@@ -19,7 +19,7 @@ export type Vessel<P extends Built = ReturnType<typeof buildPinisi>> = {
 };
 
 /** the cream of her topsides, as buildPinisi paints it into the hull's vertex colours */
-const CREAM = [0.93, 0.89, 0.8];
+const CREAM = HULL_CREAM;
 
 /** tint: a colour for her topsides in place of the cream (today's design only). ghost: every material translucent, no
  *  shadow, no wake. wake: false leaves the wake out (default true). build: another design (default buildPinisi). */

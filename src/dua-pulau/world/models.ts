@@ -497,6 +497,10 @@ export const deckY = (x: number) => hullTop((x + HULL_L / 2) / HULL_L) - 0.35;
 
 /** A Bugis pinisi in the cruising style: a white hull with dark sheer stripes, a long two-storey teak deckhouse aft,
  *  two gaff-rigged masts with topsails and rope ladders, and a long bowsprit with its own walkway. Bow along +x. */
+/** the cream of her topsides, in the linear colour the renderer works in: a painted white (about sRGB #ded6c4), not the
+ *  near-pure white that 0.93 read as linear, which blew out to a glare in full sun */
+export const HULL_CREAM = [0.73, 0.67, 0.55] as const;
+
 export function buildPinisi() {
   const boat = new THREE.Group();
   // hull: U-shaped sections swept from stern to bow
@@ -522,7 +526,7 @@ export function buildPinisi() {
       // as in the film: a deep navy bottom up past the waterline, warm cream topsides, a navy line under the rail
       if (y < 0.44) col.push(0.06, 0.09, 0.17);
       else if (fromTop < 0.14) col.push(0.08, 0.13, 0.25);
-      else col.push(0.93, 0.89, 0.8);
+      else col.push(...HULL_CREAM);
     }
   }
   for (let i = 0; i < U; i++)
@@ -534,7 +538,7 @@ export function buildPinisi() {
   const sternC = pos.length / 3;
   pos.push(-HULL_L / 2 - 0.5, (hullTop(0) + hullBottom(0)) / 2 + 0.6, 0);
   uv.push(0, 1.5);
-  col.push(0.93, 0.89, 0.8);
+  col.push(...HULL_CREAM);
   for (let j = 0; j < S; j++) idx.push(sternC, j + 1, j);
   const hg = new THREE.BufferGeometry();
   hg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -542,7 +546,7 @@ export function buildPinisi() {
   hg.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   hg.setIndex(idx);
   hg.computeVertexNormals();
-  mesh(hg, std({ vertexColors: true, rough: 0.42, side: THREE.DoubleSide }), 0, 0, 0, boat);
+  mesh(hg, std({ vertexColors: true, rough: 0.52, side: THREE.DoubleSide }), 0, 0, 0, boat);
   // two dark sheer stripes along each side, following the sheer from the transom to the stem: flat bands laid just
   // proud of the hull (the hull's own mesh is too coarse to paint bands this thin)
   const stripeM = std({ color: 0x14243c, rough: 0.4, side: THREE.DoubleSide });
@@ -671,7 +675,7 @@ export function buildPinisi() {
     mesh(g, mat, 0, y, 0, boat);
     return half;
   };
-  const wallM = std({ color: 0xefe5cf, rough: 0.5 }), winM = std({ color: 0x1a2630, rough: 0.12, metal: 0.45, emissive: 0xffb262 }); // cabin lights: the world turns them up at dusk
+  const wallM = std({ color: 0xdfd6c2, rough: 0.55 }), winM = std({ color: 0x1a2630, rough: 0.12, metal: 0.45, emissive: 0xffb262 }); // cabin lights: the world turns them up at dusk
   winM.emissiveIntensity = 0;
   const windows = (x0: number, x1: number, half: (x: number) => number, y: number, h: number) => {
     for (let x = x0 + 0.7; x < x1 - 0.5; x += 1.05)
