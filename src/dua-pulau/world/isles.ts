@@ -62,7 +62,7 @@ const SITES: Site[] = [
   { id: "guesthouse", island: "md", x: -176, z: -18, pad: [19, 3], view: [44, 11] },
   { id: "barong", island: "md", x: -98, z: 46, pad: [8, 3.4], view: [26, 8] },
   // the bandstand on its round of promenade, its landing stage running out to sea
-  { id: "pier", island: "wf", x: 72, z: 22, pad: [17, 3.1], view: [38, 12] },
+  { id: "pier", island: "wf", x: 72, z: 22, pad: [17, 3.1], view: [44, 13] },
   // down on the shingle at the top of the beach, below the downs
   { id: "table", island: "wf", x: 105.5, z: -45.6, pad: [10, 1.5], view: [21, 6.5] },
   { id: "huts", island: "wf", x: 128, z: 56, pad: [16, 2.3], view: [38, 9] },

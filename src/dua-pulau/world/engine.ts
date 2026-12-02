@@ -255,18 +255,43 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
   const VIEWS: BoatView[] = ["astern", "starboard", "port"];
   const VIEW_ANG: Record<BoatView, number> = { astern: Math.atan(0.3), starboard: 1.38, port: -1.38 };
   let view: BoatView = "astern", camAng = VIEW_ANG.astern, camNear = 0;
+  const pipW = new THREE.Vector3();
+  /** in the close view of the lamp, any part of her rig between the camera and what it frames (a post, a stay) is
+   *  hidden, so the circling camera never looks at a wall of timber; from: the camera, or null to show them all again */
+  const hidden = new Set<THREE.Object3D>(), viewRay = new THREE.Raycaster(), toward = new THREE.Vector3();
+  function clearView(from: THREE.Vector3 | null, targets: THREE.Vector3[], reach = Infinity) {
+    hidden.forEach((o) => (o.visible = true));
+    hidden.clear();
+    if (!from) return;
+    const keep = (o: THREE.Object3D | null): boolean => !!o && (o === crew.group || o === pinisi.lampAt || keep(o.parent));
+    for (const to of targets) {
+      const far = toward.subVectors(to, from).length();
+      viewRay.set(from, toward.normalize());
+      viewRay.far = Math.min(reach, far - 0.45);
+      viewRay.camera = camera; // (her pennants and glows are sprites, which need it)
+      for (const h of viewRay.intersectObject(pinisi.boat, true))
+        if (h.object instanceof THREE.Mesh && !keep(h.object)) {
+          h.object.visible = false;
+          hidden.add(h.object);
+        }
+    }
+  }
   function aim(t: number, dt: number) {
     const fx = Math.cos(st.yaw), fz = -Math.sin(st.yaw);
     const tall = camera.aspect < 0.8;
     pinisi.lampAt.getWorldPosition(lampW);
     lampW.y += 0.85;
     // the close view of the lamp, circling slowly
-    const a = st.yaw + 0.9 + (reduce ? 0 : Math.sin(t * 0.13) * 0.5), dLamp = tall ? 2.5 : 1.75;
+    // (on a phone the swing is narrow: wider, a post of her rig passes in front of the camera)
+    const a = st.yaw + 0.9 + (reduce ? 0 : Math.sin(t * 0.13) * (tall ? 0.22 : 0.5)), dLamp = tall ? 3.1 : 1.75;
     const lampPos = new THREE.Vector3(lampW.x + Math.cos(a) * dLamp, lampW.y + 0.34, lampW.z - Math.sin(a) * dLamp);
-    // the words sit low and left, so the lamp is framed high and to the right of them
-    // (on a phone the lamp sits a little right of centre too, so Pip, asleep beside it, is in the picture)
-    const side = tall ? 0.17 : 0.42;
-    const lampLook = new THREE.Vector3(lampW.x + Math.sin(a) * side, lampW.y - (tall ? 0.5 : 0.2), lampW.z + Math.cos(a) * side);
+    // the words sit low and left, so the lamp is framed high and to the right of them. On a phone the words fill the
+    // lower half, and the frame looks between the lamp and Pip, asleep beside it, so both are in the picture
+    const side = 0.42, lampLook = new THREE.Vector3(lampW.x + Math.sin(a) * side, lampW.y - 0.2, lampW.z + Math.cos(a) * side);
+    if (tall && crew.group.parent === pinisi.pipBow) {
+      crew.group.getWorldPosition(pipW);
+      lampLook.set((lampW.x + pipW.x) / 2, lampW.y - 0.75, (lampW.z + pipW.z) / 2);
+    }
     // astern: a little off her quarter, so the sails and the sheer both show. Broadside: her whole length side on,
     // hull, deckhouse and every sail, like a photograph of her from a passing boat.
     const ease1 = reduce ? 1 : Math.min(1, dt * 1.6);
@@ -279,6 +304,18 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
     const lead = 14 - camNear * 10; // side on, look at the middle of her length, bowsprit included
     const followLook = new THREE.Vector3(st.x + fx * lead, 7 + camNear * 2, st.z + fz * lead);
     let fov = 42, k = Math.min(1, dt * 2.2);
+    // (aimed at points over Pip and the lamp and the space between, never at the deck, or the hull itself would count)
+    const atBow = crew.group.parent === pinisi.pipBow, sights = [lampW];
+    if (atBow && phase === "dark") {
+      crew.group.getWorldPosition(pipW);
+      const sc = crew.group.scale.y;
+      for (const [u, up] of [[0, 0.7], [0, 1.4], [0.33, 1.1], [0.66, 0.9], [1, 0.3]])
+        sights.push(new THREE.Vector3().lerpVectors(pipW, lampW, u).setY(pipW.y * (1 - u) + (lampW.y - 0.85) * u + up * sc));
+    }
+    // and as she draws back from the lamp at sunrise, whatever of the rig the camera passes through stays out of the way
+    if (phase === "lighting") sights.push(wantLook);
+    // (only what is close: further off, the sails she draws back to see must stay)
+    clearView(phase === "dark" ? lampPos : phase === "lighting" ? camera.position : null, sights, phase === "lighting" ? 3.5 : Infinity);
     if (phase === "dark") {
       wantPos.copy(lampPos);
       wantLook.copy(lampLook);
