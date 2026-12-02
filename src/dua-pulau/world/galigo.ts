@@ -544,18 +544,23 @@ export function buildWelenrengShip() {
     blade.rotateY(Math.PI / 2);
   });
 
-  // ---- the rowers' oars, a rank each side out of ports along her side, angled aft into the sea
+  // ---- the rowers' oars, a rank each side out of ports along her side, angled aft into the sea. Each turns on its
+  // port: under way they pull together (blade in the water sweeping aft, lifted clear coming forward); still, they rest.
   const portM = new THREE.MeshStandardMaterial({ color: 0x1c0a05, roughness: 0.9 });
+  const oars: { p: THREE.Group; s: number }[] = [];
   [-1, 1].forEach((s) => {
     for (let i = 0; i < 14; i++) {
       const u = 0.3 + (0.42 * i) / 13, x = xAt(u), y = deck(u) - 0.55, z = s * (sideZ(u, y) + 0.02);
       const port = mesh(new THREE.CircleGeometry(0.13, 10), portM, x, y, z, boat);
       port.rotation.y = s > 0 ? 0 : Math.PI;
-      const A = V(x, y, z), B = V(x - 1.5, -0.05, s * (Math.abs(z) + 2.0));
-      bar(A, B, 0.055, oarM, boat);
-      const d = B.clone().sub(A).normalize(), blade = mesh(new THREE.BoxGeometry(0.05, 0.9, 0.3), oarM, 0, 0, 0, boat);
+      const A = V(x, y, z), B = V(x - 1.5, -0.05, s * (Math.abs(z) + 2.0)).sub(A), p = new THREE.Group();
+      p.position.copy(A);
+      boat.add(p);
+      bar(V(0, 0, 0), B, 0.055, oarM, p);
+      const d = B.clone().normalize(), blade = mesh(new THREE.BoxGeometry(0.05, 0.9, 0.3), oarM, 0, 0, 0, p);
       blade.position.copy(B).addScaledVector(d, -0.3);
       blade.quaternion.setFromUnitVectors(V(0, 1, 0), d);
+      oars.push({ p, s });
     }
   });
 
@@ -601,5 +606,14 @@ export function buildWelenrengShip() {
 
   const flag = new THREE.Object3D(), foreFlag = new THREE.Object3D();
   boat.add(flag, foreFlag);
-  return { boat, sails, flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, /** the outer floats' edge */ reach: oz + 0.6 };
+  let phase = 0, pull = 0;
+  const row = (dt: number, v: number) => {
+    // how hard they row follows her speed, easing in and out; the stroke quickens a little as she goes faster
+    pull += (Math.min(1, Math.max(0, (Math.abs(v) - 0.5) / 3)) - pull) * Math.min(1, dt * 1.5);
+    phase += dt * (1.6 + Math.abs(v) * 0.06) * pull;
+    const sweep = Math.sin(phase) * 0.36 * pull, lift = Math.max(0, Math.cos(phase)) * 0.16 * pull + (1 - pull) * 0.14;
+    oars.forEach(({ p, s }) => p.rotation.set(-s * lift, s * sweep, 0));
+  };
+  row(1, 0);
+  return { boat, sails, flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, row, /** the outer floats' edge */ reach: oz + 0.6 };
 }

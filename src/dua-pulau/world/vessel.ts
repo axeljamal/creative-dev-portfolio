@@ -10,7 +10,7 @@ export { beamAt, stepHull, type Hull, type Steer } from "./hull";
 
 /** what a builder must give the vessel: the model (bow along +x, today's length and waterline), the sails that fill,
  *  and the pennants that stream (foreFlag may be a stand-in); anything more (lamp, crew, cabin glass) is the caller's */
-export type Built = { boat: THREE.Group; sails: THREE.Mesh[]; flag: THREE.Object3D; foreFlag: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial };
+export type Built = { boat: THREE.Group; sails: THREE.Mesh[]; flag: THREE.Object3D; foreFlag: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial; /** a ship with oars rows them at her speed (dt in seconds, v her speed) */ row?: (dt: number, v: number) => void };
 
 export type Vessel<P extends Built = ReturnType<typeof buildPinisi>> = {
   st: Hull; helm: THREE.Group; pinisi: P;
@@ -98,6 +98,7 @@ export function createVessel<P extends Built = ReturnType<typeof buildPinisi>>(s
       pinisi.sails.forEach((s, i) => (s.scale.z = 1 + Math.sin(t * 0.8 + i) * 0.1 * bob));
       pinisi.flag.rotation.y = Math.PI + Math.sin(t * 3) * 0.3 * bob;
       pinisi.foreFlag.rotation.y = Math.PI + Math.sin(t * 3 + 1.3) * 0.3 * bob;
+      pinisi.row?.(dt, reduce ? 0 : st.v);
 
       if (!wake.length) return;
       wakeT -= dt * Math.abs(st.v);
