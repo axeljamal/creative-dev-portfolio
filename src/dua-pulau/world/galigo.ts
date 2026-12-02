@@ -11,6 +11,7 @@
 // with a tiered roof aft, the mast banded and crowned, the yard slanting down toward the bow, gold rigging to the stern.
 // No pennant, oars or rudder are shown, so none are built (flag and foreFlag are empty stand-ins for the vessel to swing).
 import * as THREE from "three";
+import type { Floats } from "./hull";
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 function tex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void) {
@@ -283,7 +284,7 @@ export function buildLattuqShip() {
 
   const flag = new THREE.Object3D(), foreFlag = new THREE.Object3D();
   boat.add(flag, foreFlag);
-  return { boat, sails: [sail], flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, /** the float's outer edge */ reach: oz + 0.5 };
+  return { boat, sails: [sail], flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, /** the float's outer edge */ reach: oz + 0.5, floats: [-12, -9, -6, -3].map((o) => [o, oz, 0.55]) as Floats };
 }
 
 /** a hull swept along u (0 stern, 1 bow): a U section from the keel up to the sheer, its bow raked forward as it rises */
@@ -615,5 +616,179 @@ export function buildWelenrengShip() {
     oars.forEach(({ p, s }) => p.rotation.set(-s * lift, s * sweep, 0));
   };
   row(1, 0);
-  return { boat, sails, flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, row, /** the outer floats' edge */ reach: oz + 0.6 };
+  return { boat, sails, flag, foreFlag, lampAt, pipBow, pipStern, cabinGlass: glowM, row, /** the outer floats' edge */ reach: oz + 0.6, floats: [-1, 1].flatMap((s) => [xAt(0.6), xAt(0.14)].flatMap((c) => [-2.6, 0, 2.6].map((d) => [c + d, s * oz, 0.65]))) as Floats };
+}
+
+/** bamboo: tan culms with a darker node every so often (repeat sets how many nodes a pole shows) */
+const bambooT = () =>
+  tex(64, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0, "#9c7a3c");
+    gr.addColorStop(0.5, "#d8b56a");
+    gr.addColorStop(1, "#9c7a3c");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#6a4a1c";
+    g.fillRect(0, h - 10, w, 6);
+    g.fillStyle = "#e6c77e";
+    g.fillRect(0, h - 4, w, 3);
+    g.strokeStyle = "rgba(90,60,20,0.25)";
+    for (let x = 6; x < w; x += 9) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + 2, h);
+      g.stroke();
+    }
+  });
+/** plain planking, the seams running along the hull */
+const planksT = () =>
+  tex(256, 256, (g, w, h) => {
+    g.fillStyle = "#7a5230";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) {
+      const y = (i * h) / 8, tone = 0.85 + 0.15 * Math.sin(i * 2.7);
+      g.fillStyle = `rgb(${Math.round(132 * tone)},${Math.round(92 * tone)},${Math.round(56 * tone)})`;
+      g.fillRect(0, y + 2, w, h / 8 - 3);
+      g.fillStyle = "#3e2814";
+      g.fillRect(((i * 97) % w) - 1, y, 3, h / 8); // a butt joint
+      g.fillRect(0, y, w, 2);
+    }
+  });
+/** pale cloth, sewn in panels, worn and stained by the sea */
+const paleClothT = () =>
+  tex(256, 256, (g, w, h) => {
+    g.fillStyle = "#e4d8bf";
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) {
+      const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * w, y = (Math.sin(i * 78.233) * 0.5 + 0.5) * h, r = 10 + (i % 7) * 6;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(150,120,80,0.16)");
+      gr.addColorStop(1, "rgba(150,120,80,0)");
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.strokeStyle = "rgba(120,95,60,0.55)";
+    g.lineWidth = 2;
+    for (let x = 0; x < w; x += 32) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x, h);
+      g.stroke();
+    }
+  });
+
+// A war boat of the seven fleets Sawérigading met on the sea road (film painting 10b, "48-10b-seven-fleets.png"; text:
+// "On the sea road he met seven enemy fleets, and he fought them one by one"). As painted, unlike the Wélenréng: a
+// plain planked timber hull, no carving or colour; a bamboo rail lashed along her gunwale; one bamboo mast; one tilted
+// rectangular sail of pale, patched cloth on a bamboo yard and boom; bamboo outrigger booms lashed to floats of thick
+// bamboo poles. No houses, oars, flags or rudders show on them, so none are built. Shorter than the ships above (20 m).
+export function buildWarBoat() {
+  const boat = new THREE.Group();
+  const L = 20;
+  const bamboo = bambooT();
+  bamboo.repeat.set(1, 6);
+  const bambooM = new THREE.MeshStandardMaterial({ map: bamboo, roughness: 0.55 });
+  const planks = planksT();
+  planks.repeat.set(5, 1);
+  const hullM = new THREE.MeshStandardMaterial({ map: planks, roughness: 0.75, side: THREE.DoubleSide });
+  const deckM = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.8, side: THREE.DoubleSide });
+  const ropeM = new THREE.MeshStandardMaterial({ color: 0x5a4022, roughness: 0.9 });
+  const pole = (p: THREE.Vector3, q: THREE.Vector3, r: number) => bar(p, q, r, bambooM, boat);
+  /** a lashing: a few turns of rope round a pole at p, its axis along d */
+  const lash = (p: THREE.Vector3, d: THREE.Vector3, r: number) => {
+    const m = mesh(new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.22, 10), ropeM, p.x, p.y, p.z, boat);
+    m.quaternion.setFromUnitVectors(V(0, 1, 0), d.clone().normalize());
+  };
+
+  const w = (u: number) => 2.3 * Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * u)), 0.6);
+  const top = (u: number) => 1.6 + 1.6 * Math.pow(u, 5) + 1.1 * Math.pow(1 - u, 5);
+  const bot = (u: number) => -1.4 * Math.pow(Math.sin(Math.PI * (0.03 + 0.94 * u)), 0.5);
+  const xAt = (u: number) => -L / 2 + u * L;
+  const deck = (u: number) => 1.25 + 0.1 * u;
+  mesh(sweptHull(w, top, bot, xAt, 0.6), hullM, 0, 0, 0, boat);
+  {
+    const p: number[] = [], ix: number[] = [], n = 30;
+    for (let i = 0; i <= n; i++) {
+      const u = 0.05 + (0.88 * i) / n, half = Math.max(0.15, w(u) * 0.9 - 0.08);
+      p.push(xAt(u), deck(u), -half, xAt(u), deck(u), half);
+      if (i < n) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    dg.setIndex(ix);
+    dg.computeVertexNormals();
+    mesh(dg, deckM, 0, 0, 0, boat);
+  }
+  // her raised ends: a plain timber post at stem and stern
+  mesh(new THREE.BoxGeometry(0.3, 1.6, 0.3), hullM, xAt(1) + 0.6, top(1) + 0.4, 0, boat).rotation.z = -0.35;
+  mesh(new THREE.BoxGeometry(0.3, 1.1, 0.3), hullM, xAt(0) + 0.05, top(0) + 0.25, 0, boat).rotation.z = 0.3;
+  // the bamboo rail along her gunwale, lashed to short stanchions
+  [-1, 1].forEach((s) => {
+    const pts: THREE.Vector3[] = [];
+    for (let u = 0.1; u <= 0.9; u += 0.08) {
+      const x = xAt(u), z = s * (w(u) * 0.95), y = Math.max(top(u), deck(u) + 0.5) + 0.35;
+      pole(V(x, deck(u), z), V(x, y, z), 0.05);
+      pts.push(V(x, y, z));
+    }
+    for (let i = 0; i < pts.length - 1; i++) pole(pts[i], pts[i + 1], 0.08);
+  });
+
+  // ---- the outriggers: two straight bamboo booms a side, across to a float of two thick bamboo poles lashed together
+  const oz = 5.2;
+  [-1, 1].forEach((s) => {
+    [0.3, 0.68].forEach((u) => {
+      const x = xAt(u), a = V(x, deck(u) + 0.6, s * (w(u) * 0.95)), b = V(x, 0.55, s * oz);
+      pole(a, b, 0.13);
+      lash(a, b.clone().sub(a), 0.13);
+      lash(b, V(1, 0, 0), 0.25);
+    });
+    [-0.22, 0.22].forEach((dz) => {
+      const p0 = V(xAt(0.12), 0.25, s * oz + dz), p1 = V(xAt(0.86), 0.25, s * oz + dz);
+      pole(p0, p1, 0.24);
+      // the poles' ends, tipped up a little
+      pole(p1, p1.clone().add(V(1.0, 0.35, 0)), 0.2);
+      pole(p0, p0.clone().add(V(-1.0, 0.35, 0)), 0.2);
+    });
+  });
+
+  // ---- the mast and its sail
+  const mu = 0.55, mx = xAt(mu), md = deck(mu), mh = 13;
+  pole(V(mx, md - 0.3, 0), V(mx, md + mh, 0), 0.17);
+  const cloth = paleClothT();
+  cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping;
+  const sailM = new THREE.MeshStandardMaterial({ map: cloth, roughness: 0.9, side: THREE.DoubleSide });
+  const at = ([u, h]: [number, number]) => V(xAt(u), deck(u) + h, 0);
+  const hf = at([0.78, 10.4]), ha = at([0.22, 12.6]), ff = at([0.84, 2.2]), fa = at([0.3, 3.3]), z = -0.35;
+  const len = hf.distanceTo(ha), ht = (hf.distanceTo(ff) + ha.distanceTo(fa)) / 2;
+  const g = new THREE.PlaneGeometry(1, 1, 12, 12), sp = g.getAttribute("position") as THREE.BufferAttribute, suv = g.getAttribute("uv") as THREE.BufferAttribute;
+  const p = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < sp.count; i++) {
+    const s = sp.getX(i) + 0.5, t = sp.getY(i) + 0.5;
+    p.lerpVectors(ff, fa, s);
+    q.lerpVectors(hf, ha, s);
+    p.lerp(q, t);
+    sp.setXYZ(i, p.x, p.y, -1.1 * Math.sin(Math.PI * s) * Math.sin(Math.PI * t));
+    suv.setXY(i, (s * len) / 8, (t * ht) / 8);
+  }
+  g.computeVertexNormals();
+  const sail = mesh(g, sailM, 0, 0, z, boat);
+  [[hf, ha, 0.12], [ff, fa, 0.1]].forEach(([a, b, r]) => {
+    const A = (a as THREE.Vector3).clone().add((a as THREE.Vector3).clone().sub(b as THREE.Vector3).setLength(0.4)).setZ(z);
+    const B = (b as THREE.Vector3).clone().add((b as THREE.Vector3).clone().sub(a as THREE.Vector3).setLength(0.4)).setZ(z);
+    pole(A, B, r as number);
+    const k = (mx - A.x) / (B.x - A.x);
+    if (k > 0 && k < 1) lash(V(mx, A.y + (B.y - A.y) * k, z / 2), V(0, 0, 1), 0.17);
+  });
+  // rope: shrouds to her rails, a stay to the stem, the sheet from the boom's end
+  const mt = V(mx, md + mh - 0.4, 0), ropes: THREE.Vector3[] = [];
+  [0.4, 0.68].forEach((u) => [-1, 1].forEach((s) => ropes.push(mt, V(xAt(u), deck(u) + 0.5, s * w(u) * 0.95))));
+  ropes.push(mt, V(xAt(1) + 0.8, top(1) + 1.1, 0), fa.clone().setZ(z), V(xAt(0.12), deck(0.12) + 0.5, 0));
+  boat.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ropes), new THREE.LineBasicMaterial({ color: 0x4a3418 })));
+
+  const flag = new THREE.Object3D(), foreFlag = new THREE.Object3D();
+  boat.add(flag, foreFlag);
+  return {
+    boat, sails: [sail], flag, foreFlag,
+    floats: [-1, 1].flatMap((s) => [-6, -1, 4].map((o) => [o, s * oz, 0.5])) as Floats,
+  };
 }

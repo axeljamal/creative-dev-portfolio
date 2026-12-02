@@ -6,7 +6,9 @@ import { clamp } from "./num";
 import { heightAt } from "./terrain";
 
 /** where she is and how she lies: yaw 0 = east, turning to the north; v her speed ahead (m/s); roll her heel */
-export type Hull = { x: number; z: number; yaw: number; v: number; roll: number; /** how this boat handles; none: the pinisi's own (all 1) */ kit?: Handling };
+export type Hull = { x: number; z: number; yaw: number; v: number; roll: number; /** how this boat handles; none: the pinisi's own (all 1) */ kit?: Handling; /** solid points beyond her hull (an outrigger's floats): [o forward of midships, s out to her starboard (+, her model's +z) or port (−), r radius] */ floats?: Floats };
+/** see Hull.floats */
+export type Floats = [o: number, s: number, r: number][];
 /** how a boat handles, against the pinisi (1 each): pace scales the speed she settles to, turn how fast she comes
  *  round, heel how far she leans in a turn. A boat that leans past TENDER loses way until she comes upright. */
 export type Handling = { pace: number; turn: number; heel: number };
@@ -52,6 +54,26 @@ export function stepHull(st: Hull, s: Steer, dt: number, isles: Pick<Isles, "roc
     const px = st.x + fx * o, pz = st.z + fz * o, hb = beamAt(o);
     for (const k of rocks) {
       const n = near2(k, px, pz), gap = k.r + hb - n.d;
+      if (gap > 0) {
+        const nx = n.d > 1e-4 ? (px - n.px) / n.d : -fx, nz = n.d > 1e-4 ? (pz - n.pz) / n.d : -fz;
+        st.x += nx * gap;
+        st.z += nz * gap;
+        hitLand = true;
+      }
+    }
+  }
+  // an outrigger's floats keep off them too, and out of water too shallow for them
+  for (const [o, s, r] of st.floats ?? []) {
+    const px = st.x + fx * o - fz * s, pz = st.z + fz * o + fx * s, h = heightAt(px, pz);
+    if (h > -0.8) {
+      const gx = heightAt(px + 1, pz) - heightAt(px - 1, pz), gz = heightAt(px, pz + 1) - heightAt(px, pz - 1), gl = Math.hypot(gx, gz) || 1;
+      const push = Math.min(2, (h + 0.8) * 0.8);
+      st.x -= (gx / gl) * push;
+      st.z -= (gz / gl) * push;
+      hitLand = true;
+    }
+    for (const k of rocks) {
+      const n = near2(k, px, pz), gap = k.r + r - n.d;
       if (gap > 0) {
         const nx = n.d > 1e-4 ? (px - n.px) / n.d : -fx, nz = n.d > 1e-4 ? (pz - n.pz) / n.d : -fz;
         st.x += nx * gap;

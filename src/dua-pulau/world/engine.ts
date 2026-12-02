@@ -12,6 +12,7 @@ import { pilot, type PilotMem } from "./pilot";
 import { AZ0, DAY, DAY_S, NIGHT, NIGHT_S, clamp, createStage, reduce, wrap } from "./stage";
 import { ISLANDS, heightAt, smooth } from "./terrain";
 import { beamAt, createVessel, stepHull, type Built, type Vessel } from "./vessel";
+import type { Floats } from "./hull";
 import { handling, type Design } from "../../yard/design";
 
 export type WorldEvents = {
@@ -35,7 +36,7 @@ export type BoatView = "astern" | "starboard" | "port";
 /** the ship she sails: today's pinisi, the two before it (as the Regatta's rivals sail them), or a boat from Pinisi Yard */
 export type ShipId = "today" | "first" | "cruising" | "lattuq" | "welenreng" | "yard";
 /** what a ship must carry for this world: her lamp's place, and Pip's at the bow and up astern */
-type Ship = Built & { lampAt: THREE.Object3D; pipBow: THREE.Object3D; pipStern: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial; /** how far out from her centreline anything stands on her starboard side (an outrigger), past the hull */ reach?: number };
+type Ship = Built & { lampAt: THREE.Object3D; pipBow: THREE.Object3D; pipStern: THREE.Object3D; cabinGlass?: THREE.MeshStandardMaterial; /** an outrigger's floats, solid like her hull */ floats?: Floats; /** how far out from her centreline anything stands on her starboard side (an outrigger), past the hull */ reach?: number };
 export type DayPart = "First light" | "Morning" | "Midday" | "Afternoon" | "Golden hour" | "Dusk" | "Night";
 /** what a chart of these waters needs: each island's shoreline and where each place lies (x east, z south) */
 export type Chart = { isles: { id: "md" | "wf"; shore: [number, number][] }[]; places: { id: PlaceId; island: "md" | "wf" | "strait"; x: number; z: number }[] };
@@ -88,6 +89,8 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
   // ---------- the pinisi (her model, helm and wake are the vessel's) and her lamp ----------
   // she can be changed for another design at any time (setShip): `vessel` and `pinisi` are whichever boat is sailing
   let vessel = createVessel(scene) as Vessel<Ship>, pinisi: Ship = vessel.pinisi;
+  // while she sails a ship of I La Galigo, a war boat of the seven fleets keeps to the strait (searoad.ts)
+  let seaRoad: { st: typeof st; step: (t: number, dt: number, her: typeof st) => void; dispose: () => void } | null = null;
   const lamp = buildLamp();
   lamp.lamp.position.y = 0.6;
   lamp.lamp.rotation.y = -0.5;
@@ -458,6 +461,7 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
 
     const bob = reduce ? 0 : 1;
     vessel.place(t, dt);
+    seaRoad?.step(t, dt, st);
     lamp.update(t, lit);
 
     stage.tick(t);
@@ -598,13 +602,24 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
       // a yard boat sails as her stats say; the pinisi of every age handle as one
       if (id === "yard" && design) st.kit = handling(design);
       else delete st.kit;
+      if (next.pinisi.floats) st.floats = next.pinisi.floats;
+      else delete st.floats;
       vessel.dispose();
       vessel = next;
+      const epic = id === "lattuq" || id === "welenreng";
+      if (epic && !seaRoad) {
+        const [g, r] = await Promise.all([import("./galigo"), import("./searoad")]);
+        if (!disposed && !seaRoad && ask === shipAsk) seaRoad = r.createSeaRoad(scene, isles, g.buildWarBoat);
+      } else if (!epic && seaRoad) {
+        seaRoad.dispose();
+        seaRoad = null;
+      }
       pinisi = next.pinisi;
       toyAt = 0; // in bricks, the new boat gets the toy finish on the next frame
     },
     dispose() {
       disposed = true;
+      seaRoad?.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
@@ -619,6 +634,6 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
       stage.dispose();
     },
   };
-  if (import.meta.env.DEV) Object.assign(window, { __dp: { api, st, pip: () => { const v = crew.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, crew.group.scale.y * 1.1, 0)).project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, onScreen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; }, skip: () => ((phase = "sailing"), (lit = 1), stage.setSun(DAY, AZ0, true)), tod: (f: number) => ((tod = f * DAY_S), (todHold = true)), r: { renderer: stage.renderer, gtao: stage.gtao, sun: stage.sun, bloom: stage.bloom, water: stage.water, THREE } } });
+  if (import.meta.env.DEV) Object.assign(window, { __dp: { api, st, sea: () => seaRoad?.st, pip: () => { const v = crew.group.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, crew.group.scale.y * 1.1, 0)).project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, onScreen: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1 }; }, skip: () => ((phase = "sailing"), (lit = 1), stage.setSun(DAY, AZ0, true)), tod: (f: number) => ((tod = f * DAY_S), (todHold = true)), r: { renderer: stage.renderer, gtao: stage.gtao, sun: stage.sun, bloom: stage.bloom, water: stage.water, THREE } } });
   return api;
 }
