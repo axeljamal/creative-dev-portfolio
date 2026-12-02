@@ -1911,6 +1911,9 @@ export function buildPier(length = 52) {
 export type PipMood = "wave" | "look" | "cheer" | "sleep";
 
 /** Pip, Windfall's mascot, from the app's own model: a soft cream body, leaf ears, a yellow scarf and a glowing bulb */
+/** how far Pip's face tips over asleep: gentle, so the two closed eyes stay near level */
+const SLEEP_TIP = 0.14;
+
 export function buildPip() {
   // Pip exactly as Windfall draws them (windfall/scripts/art/pip.js, the model the app's own pictures are rendered
   // from): the same shapes and colours, cel-shaded in three tones, with the dark outline that makes Pip a drawing.
@@ -1935,7 +1938,15 @@ export function buildPip() {
     return m;
   };
   const V2 = (a: number[][]) => a.map(([x, y]) => new THREE.Vector2(x, y));
-  add(new THREE.LatheGeometry(new THREE.SplineCurve(V2([[0, 0.05], [0.42, 0.08], [0.62, 0.35], [0.66, 0.8], [0.6, 1.3], [0.5, 1.75], [0.32, 2.02], [0, 2.1]])).getPoints(60), 48), bodyM, 0, 0, 0, 1, 1, 0.92);
+  const profile = new THREE.SplineCurve(V2([[0, 0.05], [0.42, 0.08], [0.62, 0.35], [0.66, 0.8], [0.6, 1.3], [0.5, 1.75], [0.32, 2.02], [0, 2.1]])).getPoints(60);
+  add(new THREE.LatheGeometry(profile, 48), bodyM, 0, 0, 0, 1, 1, 0.92);
+  /** how far out the body's skin is at this height */
+  const girth = (y: number) => {
+    const n = profile.findIndex((p, k) => k > 0 && p.y >= y && profile[k - 1].y <= y);
+    if (n < 1) return 0.5;
+    const p0 = profile[n - 1], p1 = profile[n];
+    return p0.x + ((p1.x - p0.x) * (y - p0.y)) / (p1.y - p0.y || 1);
+  };
   [-0.24, 0.24].forEach((x) => add(ball(0.17, 16, 12), footM, x, 0.06, 0.22, 1, 0.55, 1.3));
   add(new THREE.TorusGeometry(0.58, 0.09, 12, 40), scarfM, 0, 1.2, 0, 1, 1, 0.9).rotation.x = Math.PI / 2;
   add(new THREE.CapsuleGeometry(0.08, 0.38, 6, 12), scarfD, 0.34, 0.95, 0.5, 1, 1, 0.6).rotation.set(0.2, 0, 0.35);
@@ -1973,9 +1984,15 @@ export function buildPip() {
     add(ball(0.07, 16, 12), black, 0, 0, 0.035, 1, 1.15, 0.5, eye);
     add(ball(0.022, 8, 6), glow(1.5, 1.5, 1.5), 0.025, 0.04, 0.07, 1, 1, 1, eye).castShadow = false;
     lids.push(add(new THREE.SphereGeometry(0.118, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), bodyM, 0, 0, 0, 1, 1.27, 0.56, eye)); // the lid, lifted further than in the drawings: here Pip is seen from above, which closes the eyes
-    // the eye closed in sleep: one soft downward curve lying on the face (the open eye squashed flat read as a drooping sliver)
-    const on = (dx: number, dy: number) => V(x + dx, 0.02 + dy, 0.92 * Math.sqrt(0.51 * 0.51 - (x + dx) * (x + dx)) - 0.47 + 0.012);
-    const closed = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([on(-0.085, 0.022), on(-0.035, -0.022), on(0.035, -0.022), on(0.085, 0.022)]), 20, 0.017, 8), black, 0, 0, 0, 1, 1, 1, head);
+    // the eye closed in sleep: one soft downward curve lying on the face (the open eye squashed flat read as a drooping sliver).
+    // It is laid on the body itself, already tipped the way the sleeping head tips, and each point is set on the skin at
+    // its own height: drawn in the tipped head it sank into the body on one side and stood off it on the other.
+    const c = Math.cos(SLEEP_TIP), sn = Math.sin(SLEEP_TIP);
+    const on = (dx: number, dy: number) => {
+      const hx = x + dx, hy = 0.02 + dy, bx = hx * c - hy * sn, by = 1.72 + hx * sn + hy * c, r = girth(by);
+      return V(bx, by, 0.92 * Math.sqrt(Math.max(r * r - bx * bx, 0)) + 0.012);
+    };
+    const closed = add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([on(-0.09, 0.02), on(-0.05, -0.014), on(0, -0.026), on(0.05, -0.014), on(0.09, 0.02)]), 24, 0.017, 8), black, 0, 0, 0, 1, 1, 1, g);
     closed.visible = false;
     shut.push(closed);
   });
@@ -2021,7 +2038,7 @@ export function buildPip() {
     wave: { lid: -0.34, open: 1, arm: 0, ear: 0.7, tip: 0.08 },
     look: { lid: -0.2, open: 0.9, arm: -2.1, ear: 0.62, tip: 0.02 },
     cheer: { lid: -0.5, open: 0.55, arm: 0.3, ear: 0.55, tip: 0.12 },
-    sleep: { lid: -0.34, open: 0.1, arm: -2.25, ear: 1.05, tip: 0.3 },
+    sleep: { lid: -0.34, open: 0.1, arm: -2.25, ear: 1.05, tip: SLEEP_TIP },
   };
   const now = { ...POSE.wave };
   let last = -1;
