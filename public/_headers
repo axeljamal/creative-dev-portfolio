@@ -1,0 +1,6 @@
+# Vite's /assets/ files carry a content hash in their names, so they never change: cache them for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*
+  Strict-Transport-Security: max-age=31536000
