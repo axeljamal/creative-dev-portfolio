@@ -37,12 +37,11 @@ describe("messages", () => {
     expect(unreadCount(msgs, "2026-12-07T12:00:00Z")).toBe(0);
   });
 
-  it("shows a sender's name only in a group, when the sender changes, and never on your own", () => {
+  it("names the sender, yours included, at the start of each run of messages", () => {
     const msgs = [
-      { member: "x", mine: false }, { member: "x", mine: false }, { member: "me", mine: true }, { member: "x", mine: false },
+      { member: "x" }, { member: "x" }, { member: "me" }, { member: "me" }, { member: "x" },
     ];
-    expect(msgs.map((_, i) => showSender(msgs, i, true))).toEqual([true, false, false, true]);
-    expect(msgs.map((_, i) => showSender(msgs, i, false))).toEqual([false, false, false, false]);
+    expect(msgs.map((_, i) => showSender(msgs, i))).toEqual([true, false, true, false, true]);
   });
 
   it("writes times as Gasphere does: the clock today, the day this week, the date before that", () => {

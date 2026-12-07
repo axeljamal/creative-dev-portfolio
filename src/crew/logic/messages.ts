@@ -30,9 +30,8 @@ export function inboxOrder<T extends { last: { created_at: string } | null }>(ch
 export const unreadCount = (msgs: { created_at: string; mine: boolean }[], seenAt: string | null) =>
   msgs.filter((m) => !m.mine && (!seenAt || m.created_at > seenAt)).length;
 
-/** as in Gasphere: in a group, name the sender when it changes; never on your own messages */
-export const showSender = (msgs: { member: string; mine: boolean }[], i: number, group: boolean) =>
-  group && !msgs[i].mine && msgs[i - 1]?.member !== msgs[i].member;
+/** name the sender, yours included, at the start of each run of messages from one person */
+export const showSender = (msgs: { member: string }[], i: number) => msgs[i - 1]?.member !== msgs[i].member;
 
 /** a message's time: "09:05" today, "Yesterday 21:30", "Thu 08:00" within the week, then "20 Nov" */
 export function clock(iso: string, now = new Date()): string {
