@@ -11,3 +11,6 @@ ADMIN_TOKEN=
 HELMSMAN_LLM=ollama
 OLLAMA_URL=http://localhost:11434
 OLLAMA_MODEL=gemma3:1b
+
+# The Crew sign-in links: print them instead of sending (localhost only)
+CREW_MAIL_DEV=log

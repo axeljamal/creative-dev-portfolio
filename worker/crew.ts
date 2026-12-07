@@ -9,6 +9,8 @@ import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type The
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
 import { handleProjects, listProjects } from "./crew-projects";
+import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
+import { canSendMore, linkExpiry, linkUsable } from "../src/crew/logic/signin";
 
 const TAG_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const COOKIE = "crew";
@@ -37,6 +39,10 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   if (path === "/join" && method === "POST") return join(request, env, verifyHuman);
 
   if (path === "/projects" && method === "GET") return listProjects(env, await member(request, env));
+  if (path === "/mail" && method === "GET") return json({ ready: mailReady(env, request) });
+  if (path === "/signin" && method === "POST") return askForLink(request, env);
+  const linkToken = path.match(/^\/signin\/([\w-]+)$/)?.[1];
+  if (linkToken && method === "GET") return openLink(env, linkToken);
 
   // everything else needs a member
   const me = await member(request, env);
@@ -56,6 +62,7 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
       myFeedback: await myFeedback(env, me.id),
     });
   }
+  if (path === "/me/email" && method === "POST") return addEmail(request, env, me);
   if (path === "/me" && method === "PATCH") {
     const checked = checkMaker(await request.json<Record<string, unknown>>().catch(() => null));
     if (!checked.ok) return json({ error: checked.error }, 400);
@@ -136,6 +143,77 @@ const publicMember = (m: Member) => ({
   id: m.id, displayName: m.display_name, role: m.role, activated: !!m.activated_at, joined: m.created_at,
   isPlayer: !!m.is_player, isMaker: !!m.is_maker,
 });
+
+// ---------- email sign-in ----------
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const notReady = () => json({ error: "Email isn't switched on yet." }, 503);
+const HOUR_AGO = () => new Date(Date.now() - 3_600_000).toISOString();
+
+/** makes a one-time link, stores its hash, sends it; on localhost with CREW_MAIL_DEV=log the link comes back in a header */
+async function sendLink(request: Request, env: MailEnv, memberId: string, email: string, purpose: "confirm" | "signin"): Promise<Record<string, string> | null> {
+  const sent = await env.DB.prepare("SELECT COUNT(*) AS n FROM crew_signin_tokens WHERE email = ? AND created_at > ?").bind(email, HOUR_AGO()).first<{ n: number }>();
+  if (!canSendMore(sent?.n ?? 0)) return null;
+  const token = randomToken();
+  await env.DB.prepare("INSERT INTO crew_signin_tokens (token_hash, member_id, email, purpose, expires_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(await sha256(token), memberId, email, purpose, linkExpiry(new Date())).run();
+  const url = `${new URL(request.url).origin}/api/crew/signin/${token}`;
+  const mail: Mail = purpose === "confirm" ? confirmMail(email, url) : signinMail(email, url);
+  await sendMail(env, request, mail);
+  return devMail(env, request) ? { "X-Dev-Link": url } : {};
+}
+
+async function addEmail(request: Request, env: MailEnv, me: Member) {
+  if (!mailReady(env, request)) return notReady();
+  const raw = (await request.json<Record<string, unknown>>().catch(() => null))?.email;
+  const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!EMAIL_RE.test(email) || email.length > 320) return json({ error: "That email address doesn't look right." }, 400);
+  const taken = await env.DB.prepare("SELECT 1 FROM crew_members WHERE email = ? AND email_confirmed_at IS NOT NULL AND removed_at IS NULL AND id <> ?")
+    .bind(email, me.id).first();
+  if (taken) return json({ error: "Another crew member already uses that email." }, 409);
+  await env.DB.prepare("UPDATE crew_members SET email = ?, email_confirmed_at = CASE WHEN email = ? THEN email_confirmed_at ELSE NULL END WHERE id = ?")
+    .bind(email, email, me.id).run();
+  const headers = await sendLink(request, env, me.id, email, "confirm");
+  if (!headers) return json({ error: "That's a lot of emails for one hour. Try again later." }, 429);
+  return json({ ok: true }, 200, headers);
+}
+
+/** always the same answer, so the form never tells anyone whether an address belongs to a member */
+async function askForLink(request: Request, env: MailEnv) {
+  if (!mailReady(env, request)) return notReady();
+  const raw = (await request.json<Record<string, unknown>>().catch(() => null))?.email;
+  const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  let headers: Record<string, string> = {};
+  if (EMAIL_RE.test(email)) {
+    const m = await env.DB.prepare("SELECT id FROM crew_members WHERE email = ? AND email_confirmed_at IS NOT NULL AND removed_at IS NULL")
+      .bind(email).first<{ id: string }>();
+    if (m) headers = (await sendLink(request, env, m.id, email, "signin").catch((err) => (console.error("crew sign-in mail", err), null))) ?? {};
+  }
+  return json({ ok: true }, 200, headers);
+}
+
+async function openLink(env: MailEnv, token: string) {
+  const back = (hash: string, headers: Record<string, string> = {}) =>
+    new Response(null, { status: 302, headers: { Location: `/crew/#/${hash}`, ...headers } });
+  const hash = await sha256(token);
+  const row = await env.DB.prepare("SELECT member_id, email, purpose, expires_at, used_at FROM crew_signin_tokens WHERE token_hash = ?")
+    .bind(hash).first<{ member_id: string; email: string; purpose: string; expires_at: string; used_at: string | null }>();
+  if (!linkUsable(row, new Date()) || !row) return back("signin?expired=1");
+  // mark it used first; if two tabs race, only one wins
+  const used = await env.DB.prepare("UPDATE crew_signin_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL").bind(now(), hash).run();
+  if (!used.meta.changes) return back("signin?expired=1");
+  const m = await env.DB.prepare("SELECT id, email, email_confirmed_at FROM crew_members WHERE id = ? AND removed_at IS NULL")
+    .bind(row.member_id).first<{ id: string; email: string | null; email_confirmed_at: string | null }>();
+  if (!m || m.email !== row.email) return back("signin?expired=1");
+  if (row.purpose === "confirm") {
+    await env.DB.prepare("UPDATE crew_members SET email_confirmed_at = ? WHERE id = ?").bind(now(), m.id).run();
+    return back("me");
+  }
+  if (!m.email_confirmed_at) return back("signin?expired=1");
+  const session = randomToken();
+  await env.DB.prepare("INSERT INTO crew_sessions (token_hash, member_id) VALUES (?, ?)").bind(await sha256(session), m.id).run();
+  return back("", { "Set-Cookie": cookie(session, 60 * 60 * 24 * 365) });
+}
 
 async function leaveBlockers(env: Env, memberId: string) {
   const { results } = await env.DB.prepare(

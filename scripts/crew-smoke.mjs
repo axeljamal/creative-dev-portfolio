@@ -197,6 +197,37 @@ const sections = {
     expect(!view.votes.totals[idea.data.id], "their votes are gone");
     expect(view.role === "lead", "the new lead runs the project");
   },
+
+  async signin() {
+    expect((await pub("/mail")).data.ready === true, "email is ready (CREW_MAIL_DEV=log on localhost)");
+    const m = await join("Mailer");
+    const email = `mailer-${run}@example.com`;
+    const set = await m.as("/me/email", { method: "POST", body: { email } });
+    const confirmLink = set.headers.get("x-dev-link");
+    expect(set.status === 200 && !!confirmLink, "adding an email sends a confirm link");
+    const confirmed = await fetch(confirmLink, { redirect: "manual" });
+    expect(confirmed.status === 302 && (await m.as("/me")).data.member.emailConfirmed, "opening it confirms the email");
+
+    const unknown = await pub("/signin", { method: "POST", body: { email: `nobody-${run}@example.com` } });
+    expect(unknown.status === 200 && unknown.data.ok && !unknown.headers.get("x-dev-link"), "an unknown email gets the same answer and no link");
+    const asked = await pub("/signin", { method: "POST", body: { email: email.toUpperCase() } });
+    const link = asked.headers.get("x-dev-link");
+    expect(asked.data.ok && !!link, "a member's email gets a sign-in link");
+    const opened = await fetch(link, { redirect: "manual" });
+    const cookie = opened.headers.get("set-cookie")?.split(";")[0];
+    expect(opened.status === 302 && !!cookie, "opening it signs in on this device");
+    const me = await pub("/me", { cookie });
+    expect(me.data.member?.id === m.member.id, "as the same member");
+    const again = await fetch(link, { redirect: "manual" });
+    expect(again.headers.get("location")?.includes("expired=1") && !again.headers.get("set-cookie"), "the link doesn't work twice");
+
+    const third = await pub("/signin", { method: "POST", body: { email } });
+    expect(!!third.headers.get("x-dev-link"), "a third link in the hour is sent");
+    const fourth = await pub("/signin", { method: "POST", body: { email } });
+    expect(fourth.data.ok && !fourth.headers.get("x-dev-link"), "a fourth isn't, with the same answer");
+    const other = await join("Copycat");
+    expect((await other.as("/me/email", { method: "POST", body: { email } })).status === 409, "another member can't take a confirmed email");
+  },
 };
 
 export const register = (name, fn) => (sections[name] = fn);
