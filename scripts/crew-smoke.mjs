@@ -167,6 +167,36 @@ const sections = {
     const list = (await pub("/projects")).data.projects;
     expect(list.find((x) => x.id === own.data.id)?.status === "paused", "a removed lead's project is paused");
   },
+
+  async leaving() {
+    const a = await join("Lead", { player: false, maker: true });
+    const c = await join("Helper", { maker: true });
+    const p = await join("Switcher");
+    expect((await p.as("/me", { method: "PATCH", body: { maker: true, skills: "Figma, React" } })).status === 200, "a player turns on making");
+    const me = (await p.as("/me")).data;
+    expect(me.member.isMaker && me.member.isPlayer && me.member.skills === "Figma, React", "their profile shows both tracks and skills");
+    expect((await p.as("/me", { method: "PATCH", body: { player: false, maker: false } })).status === 400, "they can't turn both off");
+
+    const { data: made } = await a.as("/projects", { method: "POST", body: { title: `Leaving test ${run}`, kind: "community" } });
+    const id = made.id;
+    const req = await c.as(`/projects/${id}/requests`, { method: "POST", body: { role: "interviewer" } });
+    await a.as(`/projects/${id}/requests/${req.data.id}`, { method: "POST", body: { decision: "accept" } });
+    const idea = await a.as(`/projects/${id}/items`, { method: "POST", body: { kind: "idea", body: `Idea by the lead ${run}` } });
+    await a.as(`/projects/${id}/votes`, { method: "POST", body: { itemId: idea.data.id, dots: 2 } });
+
+    const preview = (await a.as("/leave")).data;
+    expect(preview.blockers?.some((b) => b.id === id && b.as === "lead"), "the leave screen lists the project they lead");
+    const blocked = await a.as("/leave", { method: "POST" });
+    expect(blocked.status === 409 && blocked.data.blockers?.length, "a lead can't leave");
+    expect((await a.as(`/projects/${id}/lead`, { method: "POST", body: { memberId: c.member.id } })).status === 200, "they hand the lead on");
+    expect((await a.as("/leave", { method: "POST" })).status === 200, "then they can leave");
+
+    const view = (await c.as(`/projects/${id}`)).data;
+    const left = view.items.find((i) => i.id === idea.data.id);
+    expect(left?.author === "Former member", "their idea stays, by a former member");
+    expect(!view.votes.totals[idea.data.id], "their votes are gone");
+    expect(view.role === "lead", "the new lead runs the project");
+  },
 };
 
 export const register = (name, fn) => (sections[name] = fn);

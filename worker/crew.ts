@@ -4,7 +4,7 @@
 // Team (behind requireAdmin, like the inbox): health numbers, a one-page brief per playtest wave, the report queue.
 import { requireAdmin } from "./access";
 import { canSelfReport, isActivated, questsFor, type QuestKey } from "../src/crew/logic/quests";
-import { checkFeedback, checkJoin, checkPost, checkReport } from "../src/crew/logic/validate";
+import { checkFeedback, checkJoin, checkMaker, checkPost, checkReport } from "../src/crew/logic/validate";
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
@@ -47,7 +47,32 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
 
   if (path === "/me" && method === "GET") {
     await env.DB.prepare("UPDATE crew_members SET last_seen_at = ? WHERE id = ?").bind(now(), me.id).run();
-    return json({ member: publicMember(me), quests: await questsDone(env, me), myFeedback: await myFeedback(env, me.id) });
+    // the member's own details: only ever sent to themselves
+    const own = await env.DB.prepare("SELECT skills, wants, email, email_confirmed_at FROM crew_members WHERE id = ?").bind(me.id)
+      .first<{ skills: string; wants: string; email: string | null; email_confirmed_at: string | null }>();
+    return json({
+      member: { ...publicMember(me), skills: own?.skills ?? "", wants: own?.wants ?? "", email: own?.email ?? null, emailConfirmed: !!own?.email_confirmed_at },
+      quests: await questsDone(env, me),
+      myFeedback: await myFeedback(env, me.id),
+    });
+  }
+  if (path === "/me" && method === "PATCH") {
+    const checked = checkMaker(await request.json<Record<string, unknown>>().catch(() => null));
+    if (!checked.ok) return json({ error: checked.error }, 400);
+    const c = checked.value;
+    const isPlayer = c.isPlayer ?? !!me.is_player, isMaker = c.isMaker ?? !!me.is_maker;
+    if (!isPlayer && !isMaker) return json({ error: "Keep at least one: play the game, or make projects." }, 400);
+    await env.DB.prepare(
+      "UPDATE crew_members SET is_player = ?, is_maker = ?, skills = COALESCE(?, skills), wants = COALESCE(?, wants) WHERE id = ?",
+    ).bind(isPlayer ? 1 : 0, isMaker ? 1 : 0, c.skills ?? null, c.wants ?? null, me.id).run();
+    return json({ ok: true });
+  }
+  if (path === "/leave" && method === "GET") {
+    return json({
+      deletes: ["your profile and sign-ins", "your posts on the deck", "your playtest feedback", "your quests", "your place on projects, your join requests and your votes"],
+      keeps: ["what you added to projects (notes, ideas, prototypes, findings, playbacks, moves), shown as by a former member"],
+      blockers: await leaveBlockers(env, me.id),
+    });
   }
   if (path.startsWith("/quests/") && method === "POST") {
     const key = path.slice("/quests/".length);
@@ -65,6 +90,10 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   if (waveId && method === "POST") return feedback(request, env, me, waveId);
   if (path === "/report" && method === "POST") return report(request, env, me);
   if (path === "/leave" && method === "POST") {
+    // a project's lead or safeguarding lead hands that on first, so no project is left without one
+    const blockers = await leaveBlockers(env, me.id);
+    if (blockers.length) return json({ error: "Hand on the projects you lead first.", blockers }, 409);
+    // project work stays (its author goes NULL: "Former member"); memberships, requests and votes go with the member
     await env.DB.prepare("DELETE FROM crew_members WHERE id = ?").bind(me.id).run(); // posts, feedback, quests, sessions cascade
     return json({ ok: true }, 200, { "Set-Cookie": cookie("", 0) });
   }
@@ -103,7 +132,19 @@ async function member(request: Request, env: Env): Promise<Member | null> {
   ).bind(await sha256(token)).first<Member>();
 }
 
-const publicMember = (m: Member) => ({ id: m.id, displayName: m.display_name, role: m.role, activated: !!m.activated_at, joined: m.created_at });
+const publicMember = (m: Member) => ({
+  id: m.id, displayName: m.display_name, role: m.role, activated: !!m.activated_at, joined: m.created_at,
+  isPlayer: !!m.is_player, isMaker: !!m.is_maker,
+});
+
+async function leaveBlockers(env: Env, memberId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, title, 'lead' AS "as" FROM crew_projects WHERE lead_id = ?1 AND status NOT IN ('closed', 'done')
+     UNION ALL
+     SELECT id, title, 'safeguarding lead' AS "as" FROM crew_projects WHERE safeguarding_lead_id = ?1 AND status NOT IN ('closed', 'done')`,
+  ).bind(memberId).all<{ id: string; title: string; as: string }>();
+  return results;
+}
 
 async function questsDone(env: Env, me: Member) {
   const { results } = await env.DB.prepare("SELECT quest FROM crew_quests WHERE member_id = ?").bind(me.id).all<{ quest: string }>();
