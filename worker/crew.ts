@@ -8,6 +8,7 @@ import { checkFeedback, checkJoin, checkMaker, checkPost, checkReport } from "..
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
+import { acceptInvite, handleTeams, invitePage } from "./crew-teams";
 import { handleProjects, listProjects, projectHealth, teamProject, teamProjects, teamSetLead } from "./crew-projects";
 import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
 import { canSendMore, LINK_MINUTES, linkExpiry, linkUsable } from "../src/crew/logic/signin";
@@ -51,12 +52,19 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
     return openLink(env, linkToken);
   }
 
+  // a team invite: opening it shows a form; the form's POST makes the account (or signs in) and joins the team
+  const inviteToken = path.match(/^\/invite\/([\w-]+)$/)?.[1];
+  if (inviteToken && method === "GET") return invitePage(env, inviteToken);
+  if (inviteToken && method === "POST") return acceptInvite(request, env, inviteToken);
+
   // everything else needs a member
   const me = await member(request, env);
   if (!me) return json({ error: "Join the crew first." }, 401);
 
   const projectReply = await handleProjects(request, env, path, method, me);
   if (projectReply) return projectReply;
+  const teamReply = await handleTeams(request, env, path, method, me);
+  if (teamReply) return teamReply;
 
   if (path === "/me" && method === "GET") {
     await env.DB.prepare("UPDATE crew_members SET last_seen_at = ? WHERE id = ?").bind(now(), me.id).run();
@@ -107,6 +115,12 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
     // a project's lead or safeguarding lead hands that on first, so no project is left without one
     const blockers = await leaveBlockers(env, me.id);
     if (blockers.length) return json({ error: "Hand on the projects you lead first.", blockers }, 409);
+    // a team they lead passes to whoever has been in it longest, so no team is left without a lead
+    await env.DB.prepare(
+      `UPDATE crew_team_members SET role = 'lead' WHERE (team_id, member_id) IN (
+         SELECT t.team_id, (SELECT o.member_id FROM crew_team_members o WHERE o.team_id = t.team_id AND o.member_id <> ? ORDER BY o.joined_at LIMIT 1)
+         FROM crew_team_members t WHERE t.member_id = ? AND t.role = 'lead')`,
+    ).bind(me.id, me.id).run();
     // project work stays (its author goes NULL: "Former member"); memberships, requests and votes go with the member
     await env.DB.prepare("DELETE FROM crew_members WHERE id = ?").bind(me.id).run(); // posts, feedback, quests, sessions cascade
     return json({ ok: true }, 200, { "Set-Cookie": cookie("", 0) });
@@ -273,7 +287,7 @@ async function deck(env: Env) {
     env.DB.prepare(
       `SELECT 'post' AS type, p.id, p.created_at, p.body, p.is_demo, m.display_name, m.role FROM crew_posts p
        JOIN crew_members m ON m.id = p.member_id
-       WHERE p.hidden_at IS NULL AND m.removed_at IS NULL AND p.is_demo = 0 ORDER BY p.created_at DESC LIMIT 60`,
+       WHERE p.hidden_at IS NULL AND m.removed_at IS NULL AND p.is_demo = 0 AND p.team_id IS NULL ORDER BY p.created_at DESC LIMIT 60`,
     ).all<{ created_at: string }>(),
     // project playbacks sit on the deck so the whole crew sees projects move, with a way in for a wanted role
     env.DB.prepare(
@@ -500,16 +514,16 @@ async function modelTag(env: Env, f: { score: number; liked: string; blocked: st
 
 // ---------- helpers ----------
 
-function cookie(value: string, maxAge: number) {
+export function cookie(value: string, maxAge: number) {
   return `${COOKIE}=${value}; Path=/api/crew; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-function randomToken() {
+export function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function sha256(text: string) {
+export async function sha256(text: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

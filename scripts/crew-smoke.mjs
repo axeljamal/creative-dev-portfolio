@@ -304,6 +304,84 @@ const sections = {
     expect(req?.skills === "interviews" && req?.wants === `older neighbours ${run}`, "the lead sees what they work with and want to work on");
   },
 
+  async teams() {
+    // a member starts a team and leads it
+    const lead = await join("Team lead", { maker: true });
+    const made = await lead.as("/teams", { method: "POST", body: { name: `Lighthouse ${run}`, about: "A test team" } });
+    expect(made.status === 201, "a member starts a team");
+    const id = made.data.id;
+    const view = (await lead.as(`/teams/${id}`)).data;
+    expect(view.role === "lead" && view.members.length === 1, "and leads it");
+    const outsider = await join("Not in team");
+    expect((await outsider.as(`/teams/${id}`)).status === 404, "someone outside the team can't open it");
+
+    // any team member invites by email; the link shows a page, the button does the work
+    const email = `invitee-${run}@example.com`;
+    const sent = await lead.as(`/teams/${id}/invites`, { method: "POST", body: { email } });
+    const link = sent.headers.get("x-dev-link");
+    expect(sent.status === 201 && !!link, "a team member sends an invite");
+    expect((await lead.as(`/teams/${id}`)).data.invites.some((i) => i.email === email), "the team sees it waiting");
+    const page = await fetch(link, { redirect: "manual" });
+    expect(page.status === 200 && (await page.text()).includes("Crew name"), "the invite opens a page asking for a crew name");
+    const origin = new URL(link).origin;
+    const accept = (form, from = origin) =>
+      fetch(link, { method: "POST", redirect: "manual", headers: { Origin: from, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form) });
+    expect(!(await accept({ displayName: `Invitee ${run}` })).headers.get("set-cookie"), "nobody joins without saying they're 18 or over");
+    expect(!(await accept({ displayName: `Invitee ${run}`, adult: "yes" }, "https://elsewhere.example")).headers.get("set-cookie"), "a form on another site can't use it");
+    const joined = await accept({ displayName: `Invitee ${run}`, adult: "yes" });
+    const cookie = joined.headers.get("set-cookie")?.split(";")[0];
+    expect(joined.status === 303 && !!cookie, "accepting makes their own account and signs them in");
+    const invitee = { as: (path, o = {}) => pub(path, { ...o, cookie }) };
+    const me = (await invitee.as("/me")).data.member;
+    expect(me.email === email && me.emailConfirmed, "their email is their login from now on");
+    expect((await invitee.as(`/teams/${id}`)).data.role === "member", "and they're in the team");
+    expect(!(await accept({ displayName: `Again ${run}`, adult: "yes" })).headers.get("set-cookie"), "an invite works once");
+
+    // the team's own deck: team only, not on the crew's deck
+    await invitee.as(`/teams/${id}/posts`, { method: "POST", body: { body: `team note ${run}` } });
+    expect((await lead.as(`/teams/${id}`)).data.posts.some((p) => p.body === `team note ${run}`), "the team has its own deck");
+    expect(!(await pub("/deck")).data.posts.some((p) => p.body === `team note ${run}`), "which stays off the crew's deck");
+    expect((await outsider.as(`/teams/${id}/posts`, { method: "POST", body: { body: "hi" } })).status === 404, "outsiders can't post on it");
+
+    // a team idea starts with an empty plan and placeholders, and can't start until it's written
+    const idea = await invitee.as(`/teams/${id}/ideas`, { method: "POST", body: { title: `Seats at stops ${run}` } });
+    expect(idea.status === 201, "any team member writes an idea");
+    const ideaId = idea.data.id;
+    expect((await lead.as(`/teams/${id}/ideas/${ideaId}/start`, { method: "POST" })).status === 409, "an idea without a problem, source and description can't start");
+    await invitee.as(`/teams/${id}/ideas/${ideaId}`, {
+      method: "PATCH",
+      body: {
+        title: `Seats at stops ${run}`, problem: "People stand at stops with no seat.", sourceLabel: "Our count at 10 stops",
+        description: "Find the stops where a seat matters most.", plan: { empathise: "Wait at 10 stops\nTalk to 6 people" },
+      },
+    });
+    expect((await invitee.as(`/teams/${id}/ideas/${ideaId}/start`, { method: "POST" })).status === 403, "only the team lead starts a project");
+    const started = await lead.as(`/teams/${id}/ideas/${ideaId}/start`, { method: "POST" });
+    expect(started.status === 201, "the lead starts it once it's written");
+    const project = (await invitee.as(`/projects/${started.data.projectId}`)).data;
+    expect(project.role === "member" && project.project.lead_id === lead.member.id && project.project.team_id === id, "the team runs it: lead leads, members are on it");
+    expect(JSON.parse(project.project.plan).empathise.length === 2, "and it carries the team's plan");
+
+    // the team takes on a suggested project with no lead
+    const board = (await pub("/projects")).data.projects;
+    const free = board.find((p) => p.id.startsWith("sug-") && !p.members);
+    if (free) {
+      const took = await lead.as(`/teams/${id}/take`, { method: "POST", body: { suggestionId: free.suggestion_id } });
+      expect(took.status === 200, "the team takes on a suggested project");
+      const sug = (await invitee.as(`/projects/${free.id}`)).data;
+      expect(sug.role === "member" && sug.project.lead_id === lead.member.id, "and runs it");
+      const other = await join("Other lead", { maker: true });
+      const t2 = (await other.as("/teams", { method: "POST", body: { name: `Other ${run}` } })).data.id;
+      expect((await other.as(`/teams/${t2}/take`, { method: "POST", body: { suggestionId: free.suggestion_id } })).status === 409, "a second team can't take it");
+    }
+
+    // someone invited later joins the team's projects too
+    const later = (await lead.as(`/teams/${id}/invites`, { method: "POST", body: { email: `later-${run}@example.com` } })).headers.get("x-dev-link");
+    const r = await fetch(later, { method: "POST", redirect: "manual", headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ displayName: `Later ${run}`, adult: "yes" }) });
+    const laterCookie = r.headers.get("set-cookie")?.split(";")[0];
+    expect((await pub(`/projects/${started.data.projectId}`, { cookie: laterCookie })).data.role === "member", "someone who joins the team later is on its projects");
+  },
+
   async "review-fixes"() {
     // sign-in links: opening one (as a mail scanner would) spends nothing; the button on the page does the work
     const m = await join("Scanned");
@@ -372,6 +450,7 @@ function cleanUp() {
   const sql = [
     `DELETE FROM crew_projects WHERE title LIKE '% ${run}'`,
     `DELETE FROM crew_waves WHERE title LIKE '% ${run}'`,
+    `DELETE FROM crew_teams WHERE name LIKE '% ${run}'`,
     `DELETE FROM crew_members WHERE display_name LIKE '% ${run}'`, // their posts, feedback, votes and requests go with them
   ].join("; ");
   execFileSync("npx", ["wrangler", "d1", "execute", "creative-dev-portfolio", "--local", "--command", sql], { stdio: "ignore" });

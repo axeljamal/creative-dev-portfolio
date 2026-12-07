@@ -1,0 +1,84 @@
+<template>
+  <div class="page">
+  <p class="kicker">Teams</p>
+  <h2>Your teams</h2>
+  <p class="lead">A team is a small crew of its own: a private deck, and the projects it runs together. Take on one of the suggested projects, or write your own idea and start it.</p>
+
+  <p class="card" :if="state.loaded && !state.member"><a href="#/">Join the crew</a> or <a href="#/signin">sign in</a> to start or open a team. Invited to one? The link in your email signs you up.</p>
+
+  <div :if="state.member">
+    <p class="quiet" :if="state.busy && !state.teams.length">Loading your teams…</p>
+    <p class="card quiet" :if="!state.busy && !state.teams.length">You're not in a team yet. Start one below, or ask a team to invite you by email.</p>
+    <ul class="teams">
+      <li class="card team" :for="t in state.teams">
+        <img :if="t.theme.mark" :src="t.theme.mark" alt="" width="60" height="50">
+        <div>
+          <h3><a :href="'#/teams/' + t.id">${t.title}</a></h3>
+          <p class="quiet">${t.role === 'lead' ? 'You lead it' : 'Member'} · ${t.members === 1 ? '1 person' : t.members + ' people'} · ${t.projects === 1 ? '1 project' : t.projects + ' projects'}</p>
+          <p :if="t.about">${t.about}</p>
+        </div>
+      </li>
+    </ul>
+
+    <form class="card" @submit="start">
+      <h3>Start a team</h3>
+      <p class="quiet">You lead it. Invite people by email from the team page; their email becomes their sign-in.</p>
+      <label>Team name <span class="hint">shown as “Name · The Crew”</span>
+        <input type="text" name="name" maxlength="60" required>
+      </label>
+      <label>What the team is about <span class="hint">optional, one or two lines for the people you invite</span>
+        <textarea name="about" maxlength="300"></textarea>
+      </label>
+      <p class="error" role="alert" :if="state.error">${state.error}</p>
+      <button type="submit" :disabled="state.busy">Start the team</button>
+    </form>
+  </div>
+  </div>
+</template>
+
+<script>
+  import { subscribe } from "../store.js";
+  import { api } from "../api.js";
+
+  export default class extends Lego {
+    state = { loaded: false, member: null, teams: [], busy: false, error: "" };
+
+    connected() {
+      this.off = subscribe((s) => {
+        const first = s.member && !this.state.member;
+        this.render({ loaded: s.loaded, member: s.member });
+        if (first) this.load();
+      });
+    }
+    disconnected() {
+      this.off?.();
+    }
+    async load() {
+      this.render({ busy: true });
+      try {
+        const { teams } = await api.teams.list();
+        this.render({ teams, busy: false });
+      } catch (err) {
+        this.render({ busy: false, error: err.message });
+      }
+    }
+    async start(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.render({ busy: true, error: "" });
+      try {
+        const { id } = await api.teams.create({ name: f.get("name"), about: f.get("about") });
+        location.hash = `#/teams/${id}`;
+      } catch (err) {
+        this.render({ busy: false, error: err.message });
+      }
+    }
+  }
+</script>
+
+<style>
+  .teams { list-style: none; padding: 0; margin: 0 0 20px; display: grid; gap: 14px; }
+  .team { display: flex; gap: 16px; align-items: flex-start; }
+  .team img { flex: none; }
+  .team h3 { margin: 0 0 4px; }
+</style>

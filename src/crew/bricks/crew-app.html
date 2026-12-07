@@ -9,7 +9,7 @@
       <a href="#/deck" :aria-current="this.here('deck')">Deck</a>
       <a href="#/playtest" :aria-current="this.here('playtest')">Playtest</a>
       <a href="#/projects" :aria-current="this.here('projects')">Projects</a>
-      <a href="#/team" :aria-current="this.here('team')">Team</a>
+      <a href="#/teams" :aria-current="this.here('teams')">Teams</a>
       <a href="#/me" :aria-current="this.here('me')">Me</a>
     </nav>
   </header>
@@ -18,6 +18,8 @@
     <crew-deck :if="state.route === 'deck'"></crew-deck>
     <crew-playtest :if="state.route === 'playtest'"></crew-playtest>
     <crew-team :if="state.route === 'team'"></crew-team>
+    <crew-teams :if="state.route === 'teams' && !state.projectId"></crew-teams>
+    <crew-teamspace :if="state.route === 'teams' && state.projectId"></crew-teamspace>
     <crew-projects :if="state.route === 'projects' && !state.projectId"></crew-projects>
     <crew-project :if="state.route === 'projects' && state.projectId"></crew-project>
     <crew-profile :if="state.route === 'me'"></crew-profile>
@@ -31,7 +33,7 @@
     </nav>
     <p>The Crew is the players' community for <a href="/yard/">Pinisi Yard</a>, a boat-building game I am making in the
       <a href="/bricks/">Dua Pulau</a> world. Built with <a href="https://lego.js.org" rel="noopener">LEGO.js</a> web components
-      on Cloudflare. Members are 18+. Projects are built on real Brighton and Hove problems, each with its sources.
+      on Cloudflare. Members are 18+. Projects are built on real Brighton and Hove problems, each with its sources. The <a href="#/team">Team view</a> is for the people making the game.
       Plain studs, generic bricks: not affiliated with any toy maker.</p>
   </footer>
 </template>
@@ -39,7 +41,7 @@
 <script>
   import { load } from "../store.js";
 
-  const ROUTES = ["home", "deck", "playtest", "projects", "team", "me", "signin"];
+  const ROUTES = ["home", "deck", "playtest", "projects", "teams", "team", "me", "signin"];
   const projectOf = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
   const routeOf = () => {
     const r = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];

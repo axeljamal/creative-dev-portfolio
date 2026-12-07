@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" role="img" aria-label="brighter.ai sun mark">
+  <!-- brighter.ai mark (Pier Pop v1): a half sun on the horizon, rays above, a Pier Pink wave below -->
+  <g fill="none" stroke="#0E0E0E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 62 A26 26 0 0 1 86 62 Z" fill="#FFC400"/>
+    <path d="M60 28 V16 M79.5 34.2 L86.4 24.3 M40.5 34.2 L33.6 24.3 M92.8 55 L104.4 52 M27.2 55 L15.6 52"/>
+    <path d="M18 68 H102"/>
+  </g>
+  <path d="M22 84 q8 -9 16 0 t16 0 t16 0 t16 0 t16 0" fill="none" stroke="#FF3D7F" stroke-width="6" stroke-linecap="round"/>
+</svg>

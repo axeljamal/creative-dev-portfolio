@@ -1,0 +1,33 @@
+# Crew teams — design (2026-12-07)
+
+Asked for: "Allow starting a team, choose from the suggested project, suggest project ideas with place holder based on
+the plan structure, and add team members. Start with Brighter AI team. I should be able to send invitation to join with
+their own login credentials and we have our own new deck."
+
+## Decisions (the user's)
+- **The team runs the project.** The team lead leads it; every team member is on it; people who join the team later are
+  added to its running projects.
+- **Team deck = "<team> · The Crew"**, private to team members. The main deck is "Pinisi Yard · The Crew" and stays open
+  to everyone who joins.
+- **Ideas are private until started.** Once the lead starts one it goes on the public projects board, run by the team.
+- **Any team member can invite.**
+
+## How it works
+- Tables: `crew_teams`, `crew_team_members`, `crew_team_invites`, `crew_team_ideas` (migration 0009); `team_id` on posts
+  and projects, `description` and `plan` on projects.
+- Invite: a member sends an email; the link (`/api/crew/invite/<token>`, sha256-hashed, 7 days, once, 20 a day per
+  sender) opens a page. Pressing the button (Origin checked) makes the invitee's own account with that email as its
+  sign-in (crew name + 18+ asked), or joins an existing account, signs them in and opens the team.
+- Suggested projects: the lead "takes on" a `sug-<id>` project nobody runs yet (atomic; a second team gets 409).
+- Ideas: title, area, problem, source (label + https link), description, plan steps per stage with a placeholder prompt
+  per stage (`IDEA_PROMPTS`). Problem, source and description are needed to start; the plan shows as still needed.
+- Team pages are 404 to anyone outside the team. Team posts never appear on the main deck.
+- A team lead who leaves The Crew hands the lead to the longest-standing member.
+- A team's look comes from `crew_teams.theme` (colours, fonts, mark), applied as CSS variables on its page only.
+
+## brighter.ai
+`scripts/crew-sql/brighter-ai.sql` creates the team from the Pier Pop v1 identity (Seaside Cream ground, Ink, Sun Yellow,
+Pier Pink fills only, Bricolage Grotesque + Space Mono, sun mark `public/teams/brighter-ai-mark.svg`), led by the creator.
+
+## Tests
+`src/crew/logic/teams.test.ts` (9) and the smoke section `teams` (27 checks).

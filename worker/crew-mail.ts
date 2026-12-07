@@ -56,6 +56,12 @@ export const signinMail = (to: string, url: string): Mail => ({
   text: `Open this link within 15 minutes to sign in to The Crew on this device:\n\n${url}\n\nIf you didn't ask for it, you can ignore this email.`,
 });
 
+export const inviteMail = (to: string, inviter: string, crew: string, url: string): Mail => ({
+  to,
+  subject: `${inviter} invited you to ${crew}`,
+  text: `${inviter} invited you to join ${crew}, a team in The Crew that works on Brighton and Hove projects together.\n\nOpen this link within 7 days to join. You'll pick a crew name, and this email address becomes your sign-in:\n\n${url}\n\nIf you weren't expecting it, you can ignore this email.`,
+});
+
 export const confirmMail = (to: string, url: string): Mail => ({
   to,
   subject: "Confirm your email for The Crew",

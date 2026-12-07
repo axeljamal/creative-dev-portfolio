@@ -20,6 +20,7 @@ type Project = {
   host_name: string; host_url: string; stage: StageKey; status: string; lead_id: string | null;
   safeguarding_lead_id: string | null; facilitators_checked: number; vote_round: number; wave_id: string | null;
   ended_at: string | null; created_at: string; updated_at: string; is_demo: number; suggestion_id: string | null;
+  team_id: string | null; description: string; plan: string;
 };
 type ItemRow = {
   id: string; stage: string; kind: string; body: string; data: string; parent_id: string | null;
@@ -39,7 +40,8 @@ const parse = (raw: string) => {
 /** the public list: anyone, signed in or not, sees which projects exist and how they're going */
 export async function listProjects(env: Env, me: Member | null) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at, p.is_demo, p.suggestion_id,
+    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at, p.is_demo, p.suggestion_id, p.team_id,
+       (SELECT name FROM crew_teams WHERE id = p.team_id) AS team_name,
        (SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) AS members,
        (SELECT MAX(created_at) FROM crew_playbacks WHERE project_id = p.id AND hidden_at IS NULL) AS lastPlayback
      FROM crew_projects p WHERE p.is_demo = ? ORDER BY p.status = 'active' DESC, p.updated_at DESC`,
@@ -182,8 +184,10 @@ async function getProject(env: Env, project: Project, me: Member, role: Role | n
     .filter((i) => i.stage === project.stage)
     .map((i) => ({ kind: i.kind, data: parse(i.data), links: linksFrom(i.id).length }));
 
+  const team = project.team_id ? await env.DB.prepare("SELECT id, name FROM crew_teams WHERE id = ?").bind(project.team_id).first() : null;
   const out: Record<string, unknown> = {
     project,
+    team,
     viewer,
     role,
     members: members.results,

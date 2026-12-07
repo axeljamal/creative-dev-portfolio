@@ -1,0 +1,306 @@
+<template>
+  <div class="space" :style="state.style">
+  <p class="kicker"><a href="#/teams">Teams</a></p>
+  <p class="card" :if="state.loaded && !state.member"><a href="#/signin">Sign in</a> to open your team.</p>
+  <p class="error" role="alert" :if="state.error && !state.d">${state.error}</p>
+  <p class="quiet" :if="state.member && !state.d && !state.error">Opening the team…</p>
+
+  <div :if="state.d">
+    <header class="head">
+      <img :if="state.d.team.theme.mark" :src="state.d.team.theme.mark" alt="" width="96" height="80">
+      <div>
+        <h2 :if="!state.tagged">${state.d.team.title}</h2>
+        <h2 :if="state.tagged" :aria-label="state.d.team.title">${state.tagged.name}<span class="ai">${state.tagged.tag}</span> · The Crew</h2>
+        <p class="lead" :if="state.d.team.about">${state.d.team.about}</p>
+        <p class="quiet">${state.d.role === 'lead' ? 'You lead this team.' : 'You are in this team.'} Only team members see this page and its deck.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h3>The crew</h3>
+      <p class="purpose">Who is in the team. Everyone here is on every project the team runs.</p>
+      <ul class="people">
+        <li :for="m in state.d.members">
+          <b>${m.name}</b> <span class="tag" :if="m.role === 'lead'">Lead</span>
+          <span class="quiet" :if="m.skills">· ${m.skills}</span>
+          <button class="ghost small" type="button" :if="state.isLead && m.role !== 'lead'" :value="m.id" @click="remove">${state.confirmRemove === m.id ? 'Press again to remove' : 'Remove'}</button>
+        </li>
+      </ul>
+      <form @submit="invite">
+        <label>Invite someone by email <span class="hint">they get a link that makes their own account; their email becomes their sign-in. Links last 7 days.</span>
+          <input type="email" name="email" required autocomplete="off">
+        </label>
+        <p class="error" role="alert" :if="state.inviteError">${state.inviteError}</p>
+        <p class="ok" role="status" :if="state.inviteOk">${state.inviteOk}</p>
+        <button type="submit" :disabled="state.busy">Send the invite</button>
+      </form>
+      <div :if="state.d.invites.length">
+        <h4>Waiting to join</h4>
+        <ul class="quiet"><li :for="iv in state.d.invites">${iv.email} · link ends ${this.day(iv.expires_at)}</li></ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Projects the team runs</h3>
+      <p class="purpose">The team lead leads each one, and the whole team is on it. They show on the public projects board.</p>
+      <p class="quiet" :if="!state.d.projects.length">None yet. Take on a suggested project below, or start one of your own ideas.</p>
+      <ul class="facts"><li :for="p in state.d.projects"><a :href="'#/projects/' + p.id">${p.title}</a> <span class="quiet">· ${this.stage(p.stage)}${p.status === 'active' ? '' : ' · ' + p.status}</span></li></ul>
+    </section>
+
+    <section class="card">
+      <h3>Suggested projects</h3>
+      <p class="purpose">Real Brighton and Hove problems with their sources and a plan per stage. ${state.isLead ? 'Take one on and the team runs it.' : 'The team lead can take one on for the team.'}</p>
+      <ul class="sugs">
+        <li :for="s in state.sugs">
+          <a :href="'#/projects/sug-' + s.id"><b>${s.title}</b></a>
+          <span class="quiet">· ${s.status}</span>
+          <button class="small" type="button" :if="state.isLead && s.free" :value="s.id" @click="take">Take it on</button>
+        </li>
+      </ul>
+      <p class="error" role="alert" :if="state.takeError">${state.takeError}</p>
+    </section>
+
+    <section class="card">
+      <h3>Our project ideas</h3>
+      <p class="purpose">Ideas stay inside the team until the lead starts one. To start, an idea needs the problem, where it comes from, and what the project is. The plan can grow as you go.</p>
+      <p class="quiet" :if="!state.d.ideas.length">No ideas yet. Write the first one below.</p>
+      <article class="idea" :for="i in state.d.ideas">
+        <h4>${i.title} <span class="tag gold" :if="i.project_id">Started</span></h4>
+        <p :if="i.problem">${i.problem}</p>
+        <p class="quiet" :if="i.source_label">Source: <a :if="i.source_url" :href="i.source_url" rel="noopener" target="_blank">${i.source_label}</a><span :if="!i.source_url">${i.source_label}</span></p>
+        <p :if="i.description">${i.description}</p>
+        <ul class="hints" :if="!i.project_id">
+          <li :for="n in i.needed" :class="n.done ? 'ok' : ''"><span aria-hidden="true">${n.done ? '✓' : '○'}</span>${n.label}</li>
+        </ul>
+        <p :if="i.project_id"><a :href="'#/projects/' + i.project_id">Open the project</a></p>
+        <div class="row" :if="!i.project_id">
+          <button class="ghost small" type="button" :value="i.id" @click="edit">Edit</button>
+          <button class="small" type="button" :if="state.isLead" :value="i.id" :disabled="!i.canStart || state.busy" @click="startIdea">Start the project</button>
+        </div>
+      </article>
+      <p class="error" role="alert" :if="state.startError">${state.startError}</p>
+
+      <form id="idea-form" class="idea-form" @submit="saveIdea">
+        <h4>${state.editing ? 'Edit the idea' : 'Write a project idea'}</h4>
+        <label>Title <input type="text" name="title" maxlength="80" required placeholder="A short name for the project"></label>
+        <label>Area <input type="text" name="area" maxlength="60" placeholder="Brighton & Hove, or a ward or street"></label>
+        <label>The problem <span class="hint">a figure, or what people told you. This is what the project answers.</span>
+          <textarea name="problem" maxlength="600" placeholder="What is wrong, for whom, and how big is it?"></textarea>
+        </label>
+        <label>Where that comes from <span class="hint">a published source, or your own count or interviews, with a date</span>
+          <input type="text" name="sourceLabel" maxlength="160" placeholder="e.g. Our count at 10 stops, November 2026">
+        </label>
+        <label>Source link <span class="hint">optional, must start with https://</span>
+          <input type="url" name="sourceUrl" maxlength="300" placeholder="https://">
+        </label>
+        <label>What the project is <span class="hint">a few sentences for anyone deciding to join</span>
+          <textarea name="description" maxlength="800" placeholder="Who you will work with, and what you hope to change"></textarea>
+        </label>
+        <fieldset>
+          <legend>The plan, stage by stage <span class="hint">one step per line; leave a stage empty until you know</span></legend>
+          <label :for="st in state.stages">${st.label}
+            <textarea :name="'plan-' + st.key" rows="2" :placeholder="st.prompt"></textarea>
+          </label>
+        </fieldset>
+        <p class="error" role="alert" :if="state.ideaError">${state.ideaError}</p>
+        <div class="row">
+          <button type="submit" :disabled="state.busy">${state.editing ? 'Save the idea' : 'Add the idea'}</button>
+          <button class="ghost" type="button" :if="state.editing" @click="cancelEdit">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h3>${state.d.team.title} deck</h3>
+      <p class="purpose">The team's own deck. Only team members see it; the crew's deck stays separate.</p>
+      <form @submit="post">
+        <label class="sr" for="team-post">Post to the team</label>
+        <textarea id="team-post" name="body" maxlength="500" required placeholder="What did you find, try or decide?"></textarea>
+        <p class="error" role="alert" :if="state.postError">${state.postError}</p>
+        <button type="submit" :disabled="state.busy">Post</button>
+      </form>
+      <p class="quiet" :if="!state.d.posts.length">Nothing posted yet.</p>
+      <ul class="posts"><li :for="p in state.d.posts"><b>${p.display_name}</b> <span class="quiet">· ${this.ago(p.created_at)}</span><p>${p.body}</p></li></ul>
+    </section>
+  </div>
+  </div>
+</template>
+
+<script>
+  import { subscribe } from "../store.js";
+  import { api, ago } from "../api.js";
+  import { STAGES, stageOf } from "../project.js";
+  import { SUGGESTIONS } from "../logic/suggestions.ts";
+  import { IDEA_PROMPTS } from "../logic/teams.ts";
+
+  const teamId = () => location.hash.replace(/^#\/?/, "").split(/[?]/)[0].split("/")[1] ?? "";
+  const STAGE_FIELDS = STAGES.map((s) => ({ key: s.key, label: s.label, prompt: IDEA_PROMPTS[s.key] }));
+
+  // a team's look: its colours and fonts override the crew's own variables inside this page only
+  function styleOf(t) {
+    if (!t || !t.ground) return "";
+    const out = [`--mist:${t.ground}`, `background:${t.ground}`];
+    if (t.ink) out.push(`--ink:${t.ink}`, `--pearl:${t.ink}`, `--line:${t.ink}`, `--line-strong:${t.ink}`, `--edge:3px solid ${t.ink}`, `color:${t.ink}`);
+    if (t.accent) out.push(`--gold:${t.accent}`, `--gold-deep:${t.accent}`);
+    if (t.accent2) out.push(`--accent2:${t.accent2}`);
+    if (t.card) out.push(`--glass:${t.card}`);
+    if (t.display) out.push(`--serif:"${t.display}", system-ui, sans-serif`, `--sans:"${t.display}", system-ui, sans-serif`);
+    if (t.mono) out.push(`--mono:"${t.mono}", ui-monospace, monospace`);
+    return out.join(";");
+  }
+
+  export default class extends Lego {
+    state = {
+      loaded: false, member: null, d: null, error: "", style: "", tagged: null, isLead: false, sugs: [], stages: STAGE_FIELDS,
+      busy: false, editing: "", confirmRemove: "",
+      inviteError: "", inviteOk: "", takeError: "", startError: "", ideaError: "", postError: "",
+    };
+
+    connected() {
+      this.off = subscribe((s) => {
+        const first = s.member && !this.state.member;
+        this.render({ loaded: s.loaded, member: s.member });
+        if (first) this.load();
+      });
+      this.onHash = () => { if (teamId() && this.state.d && teamId() !== this.state.d.team.id) this.load(); };
+      window.addEventListener("hashchange", this.onHash);
+    }
+    disconnected() {
+      this.off?.();
+      window.removeEventListener("hashchange", this.onHash);
+    }
+
+    async load() {
+      try {
+        const d = await api.teams.get(teamId());
+        const byId = Object.fromEntries((d.suggested ?? []).map((p) => [p.suggestion_id, p]));
+        const sugs = SUGGESTIONS.map((s) => {
+          const p = byId[s.id];
+          const running = p && (p.status === "active" || p.status === "paused");
+          const free = running && !p.lead_id && !p.team_id;
+          const status = !running ? "not open"
+            : p.team_id === d.team.id ? "your team runs it"
+            : p.team_name ? `run by ${p.team_name}`
+            : p.lead_id ? "has a lead; you can ask to join"
+            : "no one runs it yet";
+          return { id: s.id, title: s.title, free, status };
+        });
+        // a name that ends in its tag (brighter + .ai) shows the tag as the brand's own label, always with the name
+        const tag = d.team.theme.tag, name = d.team.name;
+        const tagged = tag && name.endsWith(tag) && name.length > tag.length ? { name: name.slice(0, -tag.length), tag } : null;
+        this.render({ d, error: "", tagged, style: styleOf(d.team.theme), isLead: d.role === "lead", sugs });
+      } catch (err) {
+        this.render({ d: null, error: err.message });
+      }
+    }
+
+    stage(k) { return stageOf(k).label; }
+    ago(t) { return ago(t); }
+    day(t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+
+    async run(key, fn) {
+      this.render({ busy: true, [key]: "" });
+      try {
+        await fn();
+        await this.load();
+        this.render({ busy: false });
+        return true;
+      } catch (err) {
+        this.render({ busy: false, [key]: err.message });
+        return false;
+      }
+    }
+
+    async invite(event) {
+      event.preventDefault();
+      const form = event.target, email = new FormData(form).get("email");
+      this.render({ inviteOk: "" });
+      if (await this.run("inviteError", () => api.teams.invite(this.state.d.team.id, email))) {
+        form.reset();
+        this.render({ inviteOk: `Invite sent to ${email}.` });
+      }
+    }
+
+    remove(event) {
+      const mid = event.target.value;
+      if (this.state.confirmRemove !== mid) return this.render({ confirmRemove: mid });
+      this.render({ confirmRemove: "" });
+      this.run("inviteError", () => api.teams.removeMember(this.state.d.team.id, mid));
+    }
+
+    take(event) {
+      const id = event.target.value;
+      this.run("takeError", () => api.teams.take(this.state.d.team.id, id));
+    }
+
+    startIdea(event) {
+      const id = event.target.value;
+      this.run("startError", async () => {
+        const { projectId } = await api.teams.startIdea(this.state.d.team.id, id);
+        location.hash = `#/projects/${projectId}`;
+      });
+    }
+
+    edit(event) {
+      const idea = this.state.d.ideas.find((i) => i.id === event.target.value);
+      if (!idea) return;
+      this.render({ editing: idea.id, ideaError: "" });
+      const form = this.document.querySelector("#idea-form");
+      const set = (name, v) => { const el = form.querySelector(`[name="${name}"]`); if (el) el.value = v ?? ""; };
+      set("title", idea.title); set("area", idea.area); set("problem", idea.problem);
+      set("sourceLabel", idea.source_label); set("sourceUrl", idea.source_url); set("description", idea.description);
+      for (const s of STAGES) set(`plan-${s.key}`, (idea.plan[s.key] ?? []).join("\n"));
+      form.querySelector("[name=title]")?.focus();
+    }
+
+    cancelEdit() {
+      this.document.querySelector("#idea-form").reset();
+      this.render({ editing: "", ideaError: "" });
+    }
+
+    async saveIdea(event) {
+      event.preventDefault();
+      const form = event.target, f = new FormData(form);
+      const plan = Object.fromEntries(STAGES.map((s) => [s.key, String(f.get(`plan-${s.key}`) ?? "")]));
+      const body = {
+        title: f.get("title"), area: f.get("area"), problem: f.get("problem"), sourceLabel: f.get("sourceLabel"),
+        sourceUrl: f.get("sourceUrl"), description: f.get("description"), plan,
+      };
+      const id = this.state.d.team.id, editing = this.state.editing;
+      if (await this.run("ideaError", () => (editing ? api.teams.saveIdea(id, editing, body) : api.teams.addIdea(id, body)))) {
+        form.reset();
+        this.render({ editing: "" });
+      }
+    }
+
+    async post(event) {
+      event.preventDefault();
+      const form = event.target, body = new FormData(form).get("body");
+      if (await this.run("postError", () => api.teams.post(this.state.d.team.id, body))) form.reset();
+    }
+  }
+</script>
+
+<style>
+  .space { display: block; margin: 0 calc(-1 * var(--gut)); padding: 8px var(--gut) 24px; border-radius: 0; font-family: var(--sans); }
+  .space h2, .space h3, .space h4 { font-family: var(--serif); font-weight: 800; }
+  .space .kicker, .space .tag, .space legend { font-family: var(--mono); }
+  .ai { display: inline-block; margin-left: 2px; padding: 0 8px; background: var(--gold); border: 3px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink); line-height: 1.15; }
+  .space .card { box-shadow: 6px 6px 0 var(--ink); }
+  .head { display: flex; gap: 20px; align-items: center; margin: 0 0 20px; }
+  .head img { flex: none; }
+  .head h2 { margin: 0 0 6px; }
+  .people, .sugs, .posts { list-style: none; padding: 0; margin: 0 0 16px; }
+  .people li, .sugs li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .people li:first-child, .sugs li:first-child { border-top: 0; }
+  .people .tag, .idea .tag { background: var(--accent2, var(--gold)); }
+  .posts li { padding: 10px 0; border-top: 1px solid var(--line); }
+  .posts p { margin: 4px 0 0; white-space: pre-wrap; }
+  .idea { padding: 12px 0; border-top: 2px solid var(--ink); }
+  .idea h4 { margin: 0 0 6px; font-size: 20px; }
+  .idea-form { margin-top: 20px; padding-top: 16px; border-top: 2px solid var(--ink); }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+  legend { font-weight: 700; margin: 0 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 560px) { .head { flex-direction: column; align-items: flex-start; } }
+</style>
