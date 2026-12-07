@@ -68,7 +68,7 @@ export function checkFeedback(body: Record<string, unknown> | null): Result<Feed
 export const REASONS = ["unkind", "spam", "unsafe", "other"] as const;
 export type Reason = (typeof REASONS)[number];
 
-export const REPORT_TARGETS = ["post", "feedback", "item", "playback"] as const;
+export const REPORT_TARGETS = ["post", "feedback", "item", "playback", "chat", "dm"] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 
 export function checkReport(body: Record<string, unknown> | null): Result<{ targetType: ReportTarget; targetId: string; reason: Reason; note: string }> {

@@ -25,6 +25,7 @@
         <li :for="m in state.d.members">
           <b>${m.name}</b> <span class="tag" :if="m.role === 'lead'">Lead</span>
           <span class="quiet" :if="m.skills">· ${m.skills}</span>
+          <a class="msg-link" :if="state.member && m.id !== state.member.id" :href="'#/messages/dm/' + m.id">Message</a>
           <button class="ghost small" type="button" :if="state.isLead && m.role !== 'lead'" :value="m.id" @click="remove">${state.confirmRemove === m.id ? 'Press again to remove' : 'Remove'}</button>
         </li>
       </ul>
@@ -300,6 +301,7 @@
   .people li:first-child, .sugs li:first-child { border-top: 0; }
   .people .tag, .idea .tag { background: var(--accent2, var(--gold)); }
   .icm-link { margin-left: 6px; font-size: 14px; }
+  .msg-link { margin-left: auto; font-size: 14px; font-weight: 700; }
   .posts li { padding: 10px 0; border-top: 1px solid var(--line); }
   .posts p { margin: 4px 0 0; white-space: pre-wrap; }
   .idea { padding: 12px 0; border-top: 2px solid var(--ink); }

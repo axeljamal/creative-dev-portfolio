@@ -11,6 +11,7 @@ import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
 import { acceptInvite, handleTeams, invitePage } from "./crew-teams";
 import { handleCanvas } from "./crew-canvas";
 import { handleIcm } from "./crew-icm";
+import { handleMessages } from "./crew-messages";
 import { handleProjects, listProjects, projectHealth, teamProject, teamProjects, teamSetLead } from "./crew-projects";
 import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
 import { canSendMore, LINK_MINUTES, linkExpiry, linkUsable } from "../src/crew/logic/signin";
@@ -63,6 +64,8 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   const me = await member(request, env);
   if (!me) return json({ error: "Join the crew first." }, 401);
 
+  const messageReply = await handleMessages(request, env, path, method, me);
+  if (messageReply) return messageReply;
   const icmReply = await handleIcm(request, env, path, method, me);
   if (icmReply) return icmReply;
   const canvasReply = await handleCanvas(request, env, path, method, me);
@@ -312,7 +315,7 @@ async function deck(env: Env) {
 }
 
 /** the table each reportable thing lives in */
-const REPORT_TABLE = { post: "crew_posts", feedback: "crew_feedback", item: "crew_items", playback: "crew_playbacks" } as const;
+const REPORT_TABLE = { post: "crew_posts", feedback: "crew_feedback", item: "crew_items", playback: "crew_playbacks", chat: "crew_team_messages", dm: "crew_direct_messages" } as const;
 
 /** Home's numbers: real rows only, counted the same way the deck, playtest and projects pages list them */
 async function crewNow(env: Env) {
@@ -366,7 +369,14 @@ async function report(request: Request, env: Env, me: Member) {
   if (!checked.ok) return json({ error: checked.error }, 400);
   const r = checked.value;
   const table = REPORT_TABLE[r.targetType];
-  const target = await env.DB.prepare(`SELECT id, is_demo FROM ${table} WHERE id = ?`).bind(r.targetId).first<{ is_demo: number }>();
+  // a message can be reported only by someone who could read it: the person it was sent to, or someone in the team
+  const target = r.targetType === "dm"
+    ? await env.DB.prepare("SELECT id, ? AS is_demo FROM crew_direct_messages WHERE id = ? AND to_id = ?").bind(me.is_demo, r.targetId, me.id).first<{ is_demo: number }>()
+    : r.targetType === "chat"
+      ? await env.DB.prepare(
+          "SELECT c.id, ? AS is_demo FROM crew_team_messages c JOIN crew_team_members tm ON tm.team_id = c.team_id AND tm.member_id = ? WHERE c.id = ?",
+        ).bind(me.is_demo, me.id, r.targetId).first<{ is_demo: number }>()
+      : await env.DB.prepare(`SELECT id, is_demo FROM ${table} WHERE id = ?`).bind(r.targetId).first<{ is_demo: number }>();
   if (!target) return json({ error: "That's no longer there." }, 404);
   // a report on demo content is demo too, so it never lands in the real queue or the real numbers
   await env.DB.prepare("INSERT OR IGNORE INTO crew_reports (id, reporter_id, target_type, target_id, reason, note, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -433,8 +443,8 @@ async function team(request: Request, env: Env, path: string, method: string) {
     const { results } = await env.DB.prepare(
       `SELECT MIN(r.id) AS id, MAX(r.created_at) AS created_at, r.target_type, r.target_id, COUNT(*) AS reports,
          GROUP_CONCAT(DISTINCT r.reason) AS reason, GROUP_CONCAT(NULLIF(r.note, ''), ' · ') AS note,
-         COALESCE(p.body, TRIM(f.liked || ' / ' || f.blocked), i.body, TRIM(b.learned || ' / ' || b.decided || ' / ' || b.next)) AS target_text,
-         COALESCE(pm.display_name, fm.display_name, im.display_name, bm.display_name) AS author
+         COALESCE(p.body, TRIM(f.liked || ' / ' || f.blocked), i.body, TRIM(b.learned || ' / ' || b.decided || ' / ' || b.next), tc.body, dm.body) AS target_text,
+         COALESCE(pm.display_name, fm.display_name, im.display_name, bm.display_name, tcm.display_name, dmm.display_name) AS author
        FROM crew_reports r
        LEFT JOIN crew_posts p ON r.target_type = 'post' AND p.id = r.target_id
        LEFT JOIN crew_members pm ON pm.id = p.member_id
@@ -444,6 +454,10 @@ async function team(request: Request, env: Env, path: string, method: string) {
        LEFT JOIN crew_members im ON im.id = i.member_id
        LEFT JOIN crew_playbacks b ON r.target_type = 'playback' AND b.id = r.target_id
        LEFT JOIN crew_members bm ON bm.id = b.member_id
+       LEFT JOIN crew_team_messages tc ON r.target_type = 'chat' AND tc.id = r.target_id
+       LEFT JOIN crew_members tcm ON tcm.id = tc.member_id
+       LEFT JOIN crew_direct_messages dm ON r.target_type = 'dm' AND dm.id = r.target_id
+       LEFT JOIN crew_members dmm ON dmm.id = dm.member_id
        WHERE r.status = 'open' AND r.is_demo = ?
        GROUP BY r.target_type, r.target_id ORDER BY COUNT(*) DESC, MIN(r.created_at)`,
     ).bind(demo).all();

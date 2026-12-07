@@ -1,0 +1,117 @@
+<template>
+  <section class="inbox">
+    <div class="top">
+      <h2>Messages</h2>
+      <button class="new" type="button" :if="state.member && state.people.length" :aria-expanded="state.picking ? 'true' : 'false'" @click="togglePick">${state.picking ? 'Close' : 'New message'}</button>
+    </div>
+    <p class="card" :if="state.loaded && !state.member"><a href="#/signin">Sign in</a> to see your messages.</p>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+
+    <div class="pick" :if="state.picking">
+      <p class="quiet">You can message people you work with: anyone in one of your teams or on one of your projects.</p>
+      <ul class="people">
+        <li :for="p in state.people"><a :href="'#/messages/dm/' + p.id"><span class="avatar small" aria-hidden="true">${p.initials}</span>${p.name}</a></li>
+      </ul>
+    </div>
+
+    <ul class="chats" :if="state.member && state.chats.length">
+      <li :for="c in state.chats">
+        <a class="row" :href="'#/messages/' + c.kind + '/' + c.id">
+          <img class="avatar" :if="c.mark" :src="c.mark" alt="">
+          <span class="avatar" :if="!c.mark" aria-hidden="true">${c.initials}</span>
+          <span class="text">
+            <span class="title">${c.title}</span>
+            <span :class="c.unread ? 'preview strong' : 'preview'">${c.preview}</span>
+          </span>
+          <span class="side">
+            <span class="time">${c.when}</span>
+            <span class="badge" :if="c.unread" :aria-label="c.unread + ' unread'">${c.unread}</span>
+          </span>
+        </a>
+      </li>
+    </ul>
+    <p class="quiet empty" :if="state.member && state.loadedChats && !state.chats.length">No conversations yet. Your team chats show up here, and you can message anyone you work with.</p>
+  </section>
+</template>
+
+<script>
+  import { subscribe } from "../store.js";
+  import { api } from "../api.js";
+  import { clock } from "../logic/messages.ts";
+
+  const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  const preview = (c) => {
+    if (!c.last) return c.group ? "Say hello to the team" : "Say hello";
+    const who = c.last.mine ? "You: " : c.group ? `${c.last.name.split(" ")[0]}: ` : "";
+    return who + c.last.body.replace(/\s+/g, " ");
+  };
+
+  export default class extends Lego {
+    state = { loaded: false, member: null, chats: [], people: [], picking: false, error: "", loadedChats: false };
+
+    connected() {
+      this.off = subscribe((s) => {
+        const was = this.state.member;
+        this.render({ loaded: s.loaded, member: s.member });
+        if (s.member && !was) this.load();
+      });
+      this.timer = setInterval(() => { if (!document.hidden && this.state.member) this.load(); }, 10_000);
+    }
+    disconnected() {
+      this.off?.();
+      clearInterval(this.timer);
+    }
+
+    async load() {
+      try {
+        const d = await api.messages.inbox();
+        this.render({
+          loadedChats: true, error: "",
+          chats: d.chats.map((c) => ({ ...c, initials: initials(c.title), preview: preview(c), when: c.last ? clock(c.last.created_at) : "" })),
+          people: d.people.map((p) => ({ ...p, initials: initials(p.name) })),
+        });
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+
+    togglePick() {
+      this.render({ picking: !this.state.picking });
+    }
+  }
+</script>
+
+<style>
+  .inbox { max-width: 680px; margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; }
+  .top h2 { margin: 0; font: 800 34px/1.1 var(--serif); }
+  .new {
+    padding: 9px 16px; border-radius: 999px; border: 0; background: var(--blue); color: #fff;
+    font: 600 15px/1 var(--sans); cursor: pointer;
+  }
+  .new, .new:hover, .new:active:not(:disabled) { box-shadow: none; translate: none; min-height: 0; }
+  .new:hover { background: #1a6ad6; }
+  .new:focus-visible, .row:focus-visible, .people a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .chats, .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .row, .people a {
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 20px;
+    background: #fff; color: var(--ink); text-decoration: none;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+  .row:hover, .people a:hover { background: #f6f9ff; }
+  .avatar {
+    flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+    background: #e7f1fd; color: var(--blue); font: 700 17px/1 var(--sans); object-fit: contain;
+  }
+  img.avatar { background: #fff6dc; padding: 6px; box-sizing: border-box; }
+  .avatar.small { width: 36px; height: 36px; font-size: 14px; }
+  .text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .title { font: 700 17px/1.2 var(--sans); }
+  .preview { color: #5b6470; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview.strong { color: var(--ink); font-weight: 600; }
+  .side { display: grid; justify-items: end; gap: 6px; align-self: start; padding-top: 2px; }
+  .time { color: #5b6470; font-size: 13px; white-space: nowrap; }
+  .badge { min-width: 22px; height: 22px; padding: 0 7px; box-sizing: border-box; border-radius: 11px; background: var(--blue); color: #fff; font: 700 12px/22px var(--sans); text-align: center; }
+  .pick { margin: 0 0 20px; }
+  .empty { text-align: center; margin-top: 32px; }
+</style>

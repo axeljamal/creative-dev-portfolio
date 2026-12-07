@@ -10,6 +10,7 @@
       <a href="#/playtest" :aria-current="this.here('playtest')">Playtest</a>
       <a href="#/projects" :aria-current="this.here('projects')">Projects</a>
       <a href="#/teams" :aria-current="this.here('teams')">Teams</a>
+      <a href="#/messages" :aria-current="this.here('messages')">Messages<span class="badge" :if="state.unread" :aria-label="state.unread + ' unread'">${state.unread}</span></a>
       <a href="#/me" :aria-current="this.here('me')">Me</a>
     </nav>
   </header>
@@ -22,6 +23,8 @@
     <crew-teamspace :if="state.route === 'teams' && state.projectId"></crew-teamspace>
     <crew-projects :if="state.route === 'projects' && !state.projectId"></crew-projects>
     <crew-project :if="state.route === 'projects' && state.projectId"></crew-project>
+    <crew-messages :if="state.route === 'messages' && !state.projectId"></crew-messages>
+    <crew-conversation :if="state.route === 'messages' && state.projectId"></crew-conversation>
     <crew-profile :if="state.route === 'me'"></crew-profile>
     <crew-signin :if="state.route === 'signin'"></crew-signin>
   </main>
@@ -39,9 +42,10 @@
 </template>
 
 <script>
-  import { load } from "../store.js";
+  import { load, subscribe } from "../store.js";
+  import { api } from "../api.js";
 
-  const ROUTES = ["home", "deck", "playtest", "projects", "teams", "team", "me", "signin"];
+  const ROUTES = ["home", "deck", "playtest", "projects", "teams", "team", "messages", "me", "signin"];
   const projectOf = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
   const routeOf = () => {
     const r = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
@@ -49,23 +53,33 @@
   };
 
   export default class extends Lego {
-    state = { route: routeOf(), projectId: projectOf() };
+    state = { route: routeOf(), projectId: projectOf(), unread: 0 };
 
     init() {
       this.onHash = () => {
         const route = routeOf(), projectId = projectOf();
         const moved = route !== this.state.route || projectId !== this.state.projectId;
         this.render({ route, projectId });
+        this.countUnread();
         if (!moved) return;
         window.scrollTo({ top: 0 });
       };
     }
     connected() {
       window.addEventListener("hashchange", this.onHash);
+      // the Messages tab carries the unread count, checked now and then while someone is signed in
+      this.off = subscribe((s) => { this.member = s.member; if (s.member) this.countUnread(); else this.render({ unread: 0 }); });
+      this.timer = setInterval(() => { if (!document.hidden) this.countUnread(); }, 20_000);
       load();
     }
     disconnected() {
       window.removeEventListener("hashchange", this.onHash);
+      this.off?.();
+      clearInterval(this.timer);
+    }
+    async countUnread() {
+      if (!this.member) return;
+      try { this.render({ unread: (await api.messages.inbox()).unread }); } catch { /* keep the last count */ }
     }
     here(route) {
       return this.state.route === route ? "page" : null;
@@ -102,6 +116,7 @@
   nav a:hover { background: #1a6ad6; }
   nav a:active { translate: 0 3px; box-shadow: 0 1px 0 var(--ink); }
   nav a[aria-current="page"] { color: var(--ink); background: var(--gold); }
+  .badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--red); color: #fff; font: 700 11px/18px var(--sans); text-align: center; }
   main { max-width: 980px; margin: 0 auto; padding: 32px var(--gut) 48px; }
   footer { max-width: 980px; margin: 0 auto; padding: 24px var(--gut) 48px; border-top: var(--edge); }
   footer .play { margin: 0 0 16px; }

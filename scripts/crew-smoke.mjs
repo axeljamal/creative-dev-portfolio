@@ -487,39 +487,81 @@ const sections = {
     expect((await outsider.as(`/projects/${pid}/icm?check=1`)).data.enabled === false, "or see that it exists");
   },
 
-  async chat() {
-    // the team chat: a team tool, private to the team, read in order, new messages fetched with ?after=
-    const lead = await join("Chat lead", { maker: true });
-    const teamId = (await lead.as("/teams", { method: "POST", body: { name: `Chat team ${run}` } })).data.id;
-    expect((await lead.as(`/teams/${teamId}/chat`)).data.enabled === false, "a team without the tool has no chat");
-    expect((await lead.as(`/teams/${teamId}/chat`, { method: "POST", body: { body: "hi" } })).status === 403, "and can't post to one");
+  async messages() {
+    // Messages like Gasphere's: an inbox of team chats and one-to-one messages; DMs only between people who work together
+    const lead = await join("Msg lead", { maker: true });
+    const teamId = (await lead.as("/teams", { method: "POST", body: { name: `Msg team ${run}` } })).data.id;
+    const viaInvite = async (name) => {
+      const link = (await lead.as(`/teams/${teamId}/invites`, { method: "POST", body: { email: `${name.toLowerCase()}-${run}@example.com` } })).headers.get("x-dev-link");
+      const res = await fetch(link, { method: "POST", redirect: "manual", headers: { Origin: new URL(link).origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ displayName: `${name} ${run}`, adult: "yes" }) });
+      const cookie = res.headers.get("set-cookie").split(";")[0];
+      return { cookie, member: (await pub("/me", { cookie })).data.member, as: (path, o = {}) => pub(path, { ...o, cookie }) };
+    };
+    const mate = await viaInvite("Mate"), other = await viaInvite("Other");
+    const stranger = await join("Msg stranger");
+
+    // the team chat is a team tool
+    expect((await lead.as(`/messages/team/${teamId}`)).status === 404, "a team without the chat tool has no team conversation");
+    expect(!(await lead.as("/messages")).data.chats.some((c) => c.key === `team:${teamId}`), "and none in the inbox");
     localSql(`UPDATE crew_teams SET tools = '["chat"]' WHERE id = '${teamId}'`);
     expect((await lead.as(`/teams/${teamId}`)).data.team.chat === true, "the team page knows the chat is on");
+    const first = await lead.as(`/messages/team/${teamId}`, { method: "POST", body: { body: `Morning ${run}\nStand-up at 10?` } });
+    expect(first.status === 201 && first.data.message.body.includes("\n") && first.data.message.mine, "a team member posts to the team chat, line breaks kept");
+    await mate.as(`/messages/team/${teamId}`, { method: "POST", body: { body: `On my way ${run}` } });
+    const thread = (await other.as(`/messages/team/${teamId}`)).data;
+    expect(thread.group === true && thread.canSend && thread.messages.length === 2 && thread.messages[1].name === `Mate ${run}` && thread.messages[1].member, "everyone in the team reads it, oldest first, with names");
+    expect((await other.as(`/messages/team/${teamId}?after=${encodeURIComponent(first.data.message.created_at)}`)).data.messages.length === 1, "asking for what's new returns only newer messages");
+    expect((await stranger.as(`/messages/team/${teamId}`)).status === 404, "someone outside the team can't read it");
+    expect((await stranger.as(`/messages/team/${teamId}`, { method: "POST", body: { body: "hi" } })).status === 404, "or post to it");
+    expect(!(await pub("/deck")).data.posts?.some((p) => p.body.includes(run) && p.body.includes("Stand-up")), "team chat never reaches the crew's deck");
+    expect((await lead.as(`/messages/team/${teamId}`, { method: "POST", body: { body: "   " } })).status === 400, "an empty message is refused");
 
-    const link = (await lead.as(`/teams/${teamId}/invites`, { method: "POST", body: { email: `chat-${run}@example.com` } })).headers.get("x-dev-link");
-    const joined = await fetch(link, { method: "POST", redirect: "manual", headers: { Origin: new URL(link).origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ displayName: `Chatter ${run}`, adult: "yes" }) });
-    const member = { as: (path, o = {}) => pub(path, { ...o, cookie: joined.headers.get("set-cookie").split(";")[0] }) };
+    // the inbox: unread counts, newest first, and who you can start a conversation with
+    const inbox = (await lead.as("/messages")).data;
+    const tc = inbox.chats.find((c) => c.key === `team:${teamId}`);
+    expect(tc && tc.unread === 1 && tc.last.body === `On my way ${run}` && tc.title === `Msg team ${run}`, "the inbox shows the team chat, its last message and 1 unread");
+    expect(inbox.people.some((p) => p.id === mate.member.id) && !inbox.people.some((p) => p.id === stranger.member.id), "you can start a message with teammates, not strangers");
+    await lead.as(`/messages/team/${teamId}`);
+    expect((await lead.as("/messages")).data.chats.find((c) => c.key === `team:${teamId}`).unread === 0, "opening the conversation marks it read");
 
-    const first = await lead.as(`/teams/${teamId}/chat`, { method: "POST", body: { body: `Morning ${run}\nStand-up at 10?` } });
-    expect(first.status === 201 && first.data.message.body.includes("\n"), "a team member posts, line breaks kept");
-    const firstAt = first.data.message.created_at;
-    await member.as(`/teams/${teamId}/chat`, { method: "POST", body: { body: `On my way ${run}` } });
-    const all = (await member.as(`/teams/${teamId}/chat`)).data;
-    expect(all.enabled && all.messages.length === 2 && all.messages[0].body.startsWith("Morning") && all.messages[1].name === `Chatter ${run}`, "everyone in the team reads it, oldest first, with names");
-    expect(all.messages[1].mine === true && all.messages[0].mine === false, "and sees which are their own");
-    const newer = (await lead.as(`/teams/${teamId}/chat?after=${encodeURIComponent(firstAt)}`)).data.messages;
-    expect(newer.length === 1 && newer[0].body === `On my way ${run}`, "asking for what's new returns only newer messages");
-    expect((await lead.as(`/teams/${teamId}/chat`, { method: "POST", body: { body: "   " } })).status === 400, "an empty message is refused");
+    // one-to-one
+    const dm = await lead.as(`/messages/dm/${mate.member.id}`, { method: "POST", body: { body: `Coffee at 3? ${run}` } });
+    expect(dm.status === 201, "a member messages a teammate directly");
+    const mateDm = (await mate.as(`/messages/dm/${lead.member.id}`)).data;
+    expect(mateDm.group === false && mateDm.title === `Msg lead ${run}` && mateDm.messages.length === 1 && !mateDm.messages[0].mine, "the teammate reads it in their own conversation");
+    const mateInbox = (await mate.as("/messages")).data;
+    expect(mateInbox.chats[0].key === `dm:${lead.member.id}`, "the newest conversation is first in the inbox");
+    expect((await other.as(`/messages/dm/${lead.member.id}`)).data.messages.length === 0, "a third person sees nothing of it");
+    expect((await stranger.as(`/messages/dm/${lead.member.id}`, { method: "POST", body: { body: "hello" } })).status === 404, "someone who doesn't work with you can't message you (or see you there)");
+    expect((await lead.as(`/messages/dm/${lead.member.id}`, { method: "POST", body: { body: "me" } })).status === 400, "nor can you message yourself");
 
-    const outsider = await join("Chat outsider");
-    expect((await outsider.as(`/teams/${teamId}/chat`)).status === 404, "someone outside the team can't read it");
-    expect((await outsider.as(`/teams/${teamId}/chat`, { method: "POST", body: { body: "hi" } })).status === 404, "or post to it");
-    expect(!(await pub("/deck")).data.posts?.some((p) => p.body.includes(run) && p.body.includes("Stand-up")), "chat messages never reach the crew's deck");
+    // reporting a message
+    const dmId = dm.data.message.id;
+    expect((await other.as("/report", { method: "POST", body: { targetType: "dm", targetId: dmId, reason: "unkind" } })).status === 404, "you can't report a message that wasn't sent to you");
+    expect((await mate.as("/report", { method: "POST", body: { targetType: "dm", targetId: dmId, reason: "unkind" } })).status === 201, "the person it was sent to can report it");
+    const chatMsg = thread.messages[1].id;
+    expect((await stranger.as("/report", { method: "POST", body: { targetType: "chat", targetId: chatMsg, reason: "spam" } })).status === 404, "only team members can report a team chat message");
+    expect((await other.as("/report", { method: "POST", body: { targetType: "chat", targetId: chatMsg, reason: "spam" } })).status === 201, "a team member can");
+    const queued = (await team("/reports")).data.reports;
+    expect(queued.some((r) => r.target_type === "dm" && r.target_text === `Coffee at 3? ${run}` && r.author === `Msg lead ${run}`), "reported messages reach the Team view with their text and sender");
 
-    const leadMsg = first.data.message.id, memberMsg = all.messages[1].id;
-    expect((await member.as(`/teams/${teamId}/chat/${leadMsg}`, { method: "DELETE" })).status === 403, "a member can't delete someone else's message");
-    expect((await member.as(`/teams/${teamId}/chat/${memberMsg}`, { method: "DELETE" })).status === 200, "but can delete their own");
-    expect((await lead.as(`/teams/${teamId}/chat`)).data.messages.length === 1, "and it's gone for everyone");
+    // blocking works both ways
+    expect((await mate.as("/blocks", { method: "POST", body: { memberId: lead.member.id } })).status === 201, "a member blocks someone");
+    const blockedView = (await mate.as(`/messages/dm/${lead.member.id}`)).data;
+    expect(blockedView.blocked === true && blockedView.canSend === false, "they see they've blocked them, and can't send");
+    expect((await lead.as(`/messages/dm/${mate.member.id}`, { method: "POST", body: { body: "still there?" } })).status === 403, "the blocked person can't message them");
+    expect((await lead.as(`/messages/dm/${mate.member.id}`)).data.blocked === false, "and isn't told they were blocked");
+    expect(!(await mate.as("/messages")).data.people.some((p) => p.id === lead.member.id), "a blocked person leaves the new-message list");
+    expect(!(await mate.as(`/messages/team/${teamId}`)).data.messages.some((m) => m.name === `Msg lead ${run}`), "and their team chat messages are hidden from the blocker");
+    expect((await mate.as(`/blocks/${lead.member.id}`, { method: "DELETE" })).status === 200, "unblocking");
+    expect((await lead.as(`/messages/dm/${mate.member.id}`, { method: "POST", body: { body: `Back ${run}` } })).status === 201, "lets them message again");
+
+    // deleting
+    const leadMsg = first.data.message.id, mateMsg = thread.messages[1].id;
+    expect((await mate.as(`/messages/team/${teamId}/${leadMsg}`, { method: "DELETE" })).status === 403, "a member can't delete someone else's team message");
+    expect((await mate.as(`/messages/team/${teamId}/${mateMsg}`, { method: "DELETE" })).status === 200, "but can delete their own");
+    expect((await lead.as(`/messages/dm/${mate.member.id}/${dmId}`, { method: "DELETE" })).status === 200, "and their own direct message");
+    expect(!(await mate.as(`/messages/dm/${lead.member.id}`)).data.messages.some((m) => m.id === dmId), "which is gone for both");
   },
 
   async "review-fixes"() {

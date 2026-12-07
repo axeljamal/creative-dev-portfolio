@@ -46,6 +46,15 @@ export const api = {
     updateItem: (cid, iid, body) => call(`/canvases/${cid}/items/${iid}`, { method: "PATCH", body }),
     removeItem: (cid, iid) => call(`/canvases/${cid}/items/${iid}`, { method: "DELETE" }),
   },
+  // Messages (worker/crew-messages.ts): kind is "team" or "dm", id a team or a member
+  messages: {
+    inbox: () => call("/messages"),
+    thread: (kind, id, after) => call(`/messages/${kind}/${encodeURIComponent(id)}${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+    send: (kind, id, body) => call(`/messages/${kind}/${encodeURIComponent(id)}`, { method: "POST", body: { body } }),
+    remove: (kind, id, mid) => call(`/messages/${kind}/${encodeURIComponent(id)}/${mid}`, { method: "DELETE" }),
+    block: (memberId) => call("/blocks", { method: "POST", body: { memberId } }),
+    unblock: (memberId) => call(`/blocks/${encodeURIComponent(memberId)}`, { method: "DELETE" }),
+  },
   teams: {
     list: () => call("/teams"),
     create: (body) => call("/teams", { method: "POST", body }),
@@ -58,9 +67,6 @@ export const api = {
     deleteIdea: (id, iid) => call(`/teams/${id}/ideas/${iid}`, { method: "DELETE" }),
     startIdea: (id, iid) => call(`/teams/${id}/ideas/${iid}/start`, { method: "POST" }),
     take: (id, suggestionId) => call(`/teams/${id}/take`, { method: "POST", body: { suggestionId } }),
-    chat: (id, after) => call(`/teams/${id}/chat${after ? `?after=${encodeURIComponent(after)}` : ""}`),
-    say: (id, body) => call(`/teams/${id}/chat`, { method: "POST", body: { body } }),
-    unsay: (id, mid) => call(`/teams/${id}/chat/${mid}`, { method: "DELETE" }),
   },
   projects: {
     list: () => call("/projects"),

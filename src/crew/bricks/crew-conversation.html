@@ -1,0 +1,302 @@
+<template>
+  <section class="convo">
+    <div class="bar">
+      <a class="back" href="#/messages" aria-label="Back to Messages">‹</a>
+      <div class="who">
+        <h2>${state.title}</h2>
+        <a class="sub" :if="state.group" :href="'#/teams/' + state.id">Team page ›</a>
+      </div>
+      <button class="round" type="button" :if="!state.group && state.title" :aria-label="'Block or unblock ' + state.title" @click="openPeopleMenu">⋯</button>
+    </div>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+    <p class="card" :if="state.missing">That conversation isn't here. <a href="#/messages">Back to Messages</a></p>
+
+    <ol class="log" aria-live="polite" :aria-label="'Messages with ' + state.title" :if="!state.missing">
+      <li class="hello" :if="state.ready && !state.messages.length">${state.group ? 'Say hello to ' + state.title + '.' : 'Start the conversation with ' + state.title + '.'}</li>
+      <li :for="msg in state.messages" :class="msg.mine ? 'msg mine' : 'msg'">
+        <span class="name" :if="msg.showName">${msg.name}</span>
+        <div class="bubble" tabindex="0" role="button" :data-id="msg.id"
+          :aria-label="(msg.mine ? 'Your message: ' : msg.name + ': ') + msg.body + '. Press and hold, or press Enter, for options.'"
+          @pointerdown="pressStart" @pointerup="pressEnd" @pointerleave="pressEnd" @contextmenu="pressMenu" @keydown="pressKey">${msg.body}</div>
+        <time class="time" :datetime="msg.created_at">${msg.when}</time>
+      </li>
+    </ol>
+
+    <form class="compose" :if="state.ready && state.canSend" @submit="send">
+      <label class="field"><span class="sr">Message</span>
+        <textarea name="body" rows="1" maxlength="1000" required placeholder="Message" @keydown="enter" @input="grow"></textarea>
+      </label>
+      <button class="send" type="submit" :disabled="state.busy" aria-label="Send">➤</button>
+    </form>
+    <p class="blocked" :if="state.ready && state.blocked">You blocked ${state.title}. Neither of you can message the other. <button class="link" type="button" @click="unblock">Unblock</button></p>
+    <p class="blocked" :if="state.ready && !state.canSend && !state.blocked">You can't message ${state.title} right now.</p>
+
+    <div class="scrim" :if="state.sheet" @click="closeSheet"></div>
+    <div class="sheet" role="dialog" aria-modal="true" :aria-label="state.sheet.title" :if="state.sheet">
+      <p class="sheet-title">${state.sheet.title}</p>
+      <p class="quiet" :if="state.sheet.text">“${state.sheet.text}”</p>
+      <button class="choice" type="button" :for="c in state.sheet.choices" :value="c.key" :class="c.danger ? 'choice danger' : 'choice'" @click="choose">${c.label}</button>
+      <button class="choice cancel" type="button" @click="closeSheet">Cancel</button>
+    </div>
+  </section>
+</template>
+
+<script>
+  import { api } from "../api.js";
+  import { CHAT_LIMITS } from "../logic/teams.ts";
+  import { clock, showSender } from "../logic/messages.ts";
+
+  const where = () => {
+    const [, kind, id] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/");
+    return kind === "team" || kind === "dm" ? { kind, id: id ?? "" } : null;
+  };
+  const REASONS = [
+    { key: "report:unkind", label: "Report: unkind or bullying" },
+    { key: "report:spam", label: "Report: spam" },
+    { key: "report:unsafe", label: "Report: unsafe" },
+    { key: "report:other", label: "Report: something else" },
+  ];
+
+  export default class extends Lego {
+    state = {
+      kind: "", id: "", title: "", group: false, canSend: false, blocked: false, ready: false, missing: false,
+      messages: [], busy: false, error: "", sheet: null,
+    };
+
+    connected() {
+      this.onHash = () => this.load();
+      this.onVisible = () => { if (!document.hidden) this.poll(); };
+      window.addEventListener("hashchange", this.onHash);
+      document.addEventListener("visibilitychange", this.onVisible);
+      this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, CHAT_LIMITS.pollMs);
+      this.load();
+    }
+    disconnected() {
+      clearInterval(this.timer);
+      clearTimeout(this.hold);
+      window.removeEventListener("hashchange", this.onHash);
+      document.removeEventListener("visibilitychange", this.onVisible);
+    }
+
+    shape(list) {
+      return list.map((m, i) => ({ ...m, when: clock(m.created_at), showName: showSender(list, i, this.state.group) }));
+    }
+
+    async load() {
+      const at = where();
+      if (!at) return;
+      this.render({ kind: at.kind, id: at.id, ready: false, missing: false, error: "", messages: [], sheet: null });
+      try {
+        const d = await api.messages.thread(at.kind, at.id);
+        this.state.group = d.group;
+        this.render({ title: d.title, group: d.group, canSend: d.canSend, blocked: d.blocked, ready: true, messages: this.shape(d.messages) });
+        this.toEnd();
+        this.focusBox();
+      } catch (err) {
+        this.render({ missing: err.status === 404, error: err.status === 404 ? "" : err.message, ready: false });
+      }
+    }
+
+    async poll() {
+      if (!this.state.ready || this.polling) return;
+      this.polling = true;
+      try {
+        const last = this.state.messages.at(-1)?.created_at;
+        const d = await api.messages.thread(this.state.kind, this.state.id, last);
+        const known = new Set(this.state.messages.map((m) => m.id));
+        const fresh = d.messages.filter((m) => !known.has(m.id));
+        this.render({ canSend: d.canSend, blocked: d.blocked, messages: this.shape([...this.state.messages, ...fresh]) });
+        if (fresh.length) this.toEnd();
+      } catch { /* try again on the next tick */ }
+      this.polling = false;
+    }
+
+    enter(event) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        event.target.form.requestSubmit();
+      }
+    }
+    grow(event) {
+      const box = event.target;
+      box.style.height = "auto";
+      box.style.height = `${Math.min(box.scrollHeight, 140)}px`;
+    }
+
+    async send(event) {
+      event.preventDefault();
+      const form = event.target, box = form.querySelector("textarea");
+      const body = box.value;
+      if (!body.trim()) return;
+      this.render({ busy: true, error: "" });
+      try {
+        const { message } = await api.messages.send(this.state.kind, this.state.id, body);
+        if (!this.state.messages.some((m) => m.id === message.id)) this.render({ messages: this.shape([...this.state.messages, message]) });
+        form.reset();
+        box.style.height = "auto";
+        this.toEnd();
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+      this.render({ busy: false });
+      box.focus();
+    }
+
+    // press and hold (or right-click, or Enter) on a message: your own to delete, someone else's to report
+    pressStart(event) {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+      const id = event.currentTarget.dataset.id;
+      clearTimeout(this.hold);
+      this.hold = setTimeout(() => this.openMessageMenu(id), 450);
+    }
+    pressEnd() {
+      clearTimeout(this.hold);
+    }
+    pressMenu(event) {
+      event.preventDefault();
+      this.openMessageMenu(event.currentTarget.dataset.id);
+    }
+    pressKey(event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        this.openMessageMenu(event.currentTarget.dataset.id);
+      }
+    }
+    openMessageMenu(id) {
+      const msg = this.state.messages.find((m) => m.id === id);
+      if (!msg) return;
+      this.target = msg;
+      this.render({
+        sheet: msg.mine
+          ? { title: "Your message", text: msg.body, choices: [{ key: "delete", label: "Delete for everyone", danger: true }] }
+          : { title: `Message from ${msg.name}`, text: msg.body, choices: REASONS },
+      });
+    }
+    openPeopleMenu() {
+      this.render({
+        sheet: {
+          title: this.state.title, text: "",
+          choices: [this.state.blocked
+            ? { key: "unblock", label: `Unblock ${this.state.title}` }
+            : { key: "block", label: `Block ${this.state.title}`, danger: true }],
+        },
+      });
+    }
+    closeSheet() {
+      this.render({ sheet: null });
+    }
+
+    async choose(event) {
+      const key = event.currentTarget.value, msg = this.target;
+      this.render({ sheet: null, error: "" });
+      try {
+        if (key === "delete") {
+          await api.messages.remove(this.state.kind, this.state.id, msg.id);
+          this.render({ messages: this.shape(this.state.messages.filter((m) => m.id !== msg.id)) });
+        } else if (key.startsWith("report:")) {
+          await api.report(this.state.kind === "team" ? "chat" : "dm", msg.id, key.slice(7));
+          this.render({ error: "Thanks. The team behind The Crew will look at it." });
+        } else if (key === "block") {
+          await api.messages.block(this.state.id);
+          this.render({ blocked: true, canSend: false });
+        } else if (key === "unblock") {
+          this.unblock();
+        }
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+
+    async unblock() {
+      try {
+        await api.messages.unblock(this.state.id);
+        await this.load();
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+
+    toEnd() {
+      requestAnimationFrame(() => {
+        const last = this.document?.querySelector(".log li:last-child");
+        last?.scrollIntoView({ block: "end" });
+      });
+    }
+    focusBox() {
+      if (matchMedia("(pointer: fine)").matches) requestAnimationFrame(() => this.document?.querySelector(".compose textarea")?.focus());
+    }
+  }
+</script>
+
+<style>
+  .convo { max-width: 720px; margin: 0 auto; min-height: calc(100vh - 220px); display: flex; flex-direction: column; }
+  .bar {
+    display: flex; align-items: center; gap: 12px; padding: 0 0 12px; margin: 0 0 8px;
+    border-bottom: 0.5px solid rgba(0, 0, 0, 0.15);
+  }
+  .back { font: 400 40px/1 var(--sans); color: var(--blue); text-decoration: none; padding: 0 8px 4px 0; }
+  .who { flex: 1; min-width: 0; }
+  .who h2 { margin: 0; font: 800 22px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 14px; color: var(--blue); text-decoration: none; }
+  .round {
+    width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(255, 255, 255, 0.7); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); font: 700 18px/1 var(--sans);
+  }
+  .log { list-style: none; margin: 0; padding: 8px 0 16px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .hello { align-self: center; color: #5b6470; margin: 24px 0; }
+  .msg { max-width: 80%; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .msg.mine { align-self: flex-end; align-items: flex-end; }
+  .name { font-size: 12px; color: #5b6470; margin: 6px 0 0 12px; }
+  .bubble {
+    padding: 9px 15px; border-radius: 20px; font-size: 16px; line-height: 1.4;
+    background: #fff; color: var(--ink); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+    white-space: pre-wrap; overflow-wrap: anywhere; cursor: default;
+    -webkit-user-select: text; user-select: text; -webkit-touch-callout: none;
+  }
+  .mine .bubble { background: var(--blue); color: #fff; box-shadow: none; }
+  .bubble:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .time { font-size: 12px; color: #5b6470; padding: 0 6px; }
+  /* Gasphere's message bar: a glass pill with a round send button, held at the bottom */
+  .compose {
+    position: sticky; bottom: 16px; display: flex; align-items: flex-end; gap: 6px;
+    padding: 6px 6px 6px 8px; border-radius: 30px;
+    background: rgba(255, 255, 255, 0.72); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15), 0 8px 24px rgba(0, 0, 0, 0.12);
+  }
+  .compose .field { flex: 1; margin: 0; display: flex; }
+  .compose textarea {
+    flex: 1; resize: none; border: 0; background: transparent; outline: none; box-shadow: none;
+    font: 17px/1.35 var(--sans); color: var(--ink); padding: 10px 8px; min-height: 0; max-height: 140px;
+  }
+  .compose:focus-within { box-shadow: 0 0 0 2px var(--blue), 0 8px 24px rgba(0, 0, 0, 0.12); }
+  .send {
+    flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--blue); color: #fff; font: 700 20px/1 var(--sans);
+  }
+  .send:disabled { opacity: 0.6; }
+  /* the messages screens keep Gasphere's flat, rounded controls, not The Crew's brick buttons */
+  .send, .round, .choice, .link { box-shadow: none; min-height: 0; translate: none; }
+  .send:hover, .send:active:not(:disabled) { background: #1a6ad6; box-shadow: none; translate: none; }
+  .round:hover, .round:active { background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); translate: none; }
+  .choice:hover, .choice:active:not(:disabled) { background: #e6ebf2; box-shadow: none; translate: none; }
+  .choice.cancel:hover, .choice.cancel:active { background: #f6f7f9; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
+  .link:hover, .link:active { background: none; box-shadow: none; translate: none; text-decoration: underline; }
+  .send:focus-visible, .back:focus-visible, .round:focus-visible, .choice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .blocked {
+    position: sticky; bottom: 16px; margin: 0; padding: 14px; border-radius: 24px; text-align: center; color: #5b6470;
+    background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+  }
+  .link { border: 0; background: none; padding: 0; color: var(--blue); font: 600 inherit/inherit var(--sans); cursor: pointer; }
+  .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); z-index: 10; }
+  .sheet {
+    position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 11; width: min(420px, calc(100vw - 32px));
+    display: grid; gap: 8px; padding: 16px; border-radius: 24px; background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  }
+  .sheet-title { margin: 0; font-weight: 700; text-align: center; }
+  .sheet .quiet { margin: 0; text-align: center; overflow-wrap: anywhere; }
+  .choice { padding: 13px; border-radius: 14px; border: 0; background: #f1f4f8; font: 600 16px/1 var(--sans); color: var(--blue); cursor: pointer; }
+  .choice.danger { color: #d0302f; }
+  .choice.cancel { background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); color: var(--ink); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 560px) { .msg { max-width: 88%; } .convo { min-height: calc(100vh - 260px); } }
+</style>

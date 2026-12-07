@@ -67,3 +67,28 @@ Asked for as "add team members group chat for Brighter AI". A team tool like the
 The page asks for anything newer every 4 seconds while it is open and visible (`CHAT_LIMITS.pollMs`), not a live socket:
 for a small team that is simpler and needs nothing beyond the Worker and D1. The latest 100 messages load, oldest first;
 members delete their own, the team lead any (API). Enter sends, Shift+Enter starts a new line.
+
+## Messages like Gasphere (added 2026-12-07)
+
+Asked for as "i want it to be a message like Gasphere", choosing both the Gasphere look with an inbox and direct
+messages ("1 and 2"). Modelled on gastronosphere src/app/chat/index.tsx and chat/[id].tsx.
+
+- **Messages tab** with an unread count; **inbox** (`crew-messages`): one row per conversation (team mark or initials,
+  name, last message with "You:" or the sender's first name in a group, clock time, unread badge), newest first;
+  **New message** lists the people you can message.
+- **Conversation** (`crew-conversation`, `#/messages/team/<id>` or `#/messages/dm/<memberId>`): round bubbles, yours
+  in The Crew's blue on the right; in a team chat the sender's name when it changes; a clock time under each; a glass
+  pill message bar with a round ➤, held at the bottom (Enter sends, Shift+Enter a new line); new messages every 4 s.
+  Press and hold (or right-click, or Enter on a focused message): your own to delete, someone else's to report.
+  ⋯ on a one-to-one conversation blocks or unblocks.
+- **Team page**: the chat box became a card with the last message and unread count that opens the conversation;
+  each teammate has a **Message** link.
+- **Who can message whom** (my call, standing in for Gasphere's friends and requests, which The Crew doesn't have):
+  people who work together, sharing a team or a project. Anyone else gets "not here" (404), so the person isn't
+  revealed. A block stops both sides; the blocked person is only told they can't message right now; the blocker no
+  longer sees their team chat messages. Removed members can't be messaged.
+- **Reports**: team chat messages (by team members) and direct messages (by the person they were sent to) go to the
+  Team view's report queue with their text and sender, labelled "Team chat message" / "Direct message"; hiding sets
+  `hidden_at`, removing the sender works as for posts.
+- Data: migration 0012 (crew_direct_messages, crew_blocks, crew_chat_reads, crew_team_messages.hidden_at, crew_reports
+  rebuilt to accept 'chat' and 'dm'); routes in worker/crew-messages.ts; rules in src/crew/logic/messages.ts.
