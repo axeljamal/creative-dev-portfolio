@@ -14,6 +14,8 @@
           </p>
           <p :if="q.key === 'hello' && !q.done"><a href="#/deck">Go to the deck</a></p>
           <p :if="q.key === 'feedback' && !q.done"><a href="#/playtest">Go to the playtest</a></p>
+          <p :if="q.key === 'join_project' && !q.done"><a href="#/projects">Find a project</a></p>
+          <p :if="q.key === 'contribute' && !q.done"><a href="#/me">Open your projects</a></p>
         </div>
       </li>
     </ol>

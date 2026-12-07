@@ -4,26 +4,43 @@
     <label>Crew name <span class="hint">what others see on the deck</span>
       <input type="text" name="displayName" maxlength="40" autocomplete="nickname" required>
     </label>
-    <label>Email <span class="hint">optional, only to tell you when a new build is ready</span>
+    <label>Email <span class="hint">optional: news of new builds and projects, and a way to sign in on another device once you confirm it</span>
       <input type="email" name="email" autocomplete="email">
     </label>
-    <label>What do you play?
-      <input type="text" name="plays" maxlength="200" placeholder="e.g. Sea of Thieves, Stardew Valley">
-    </label>
     <fieldset>
-      <legend>Where do you hang out?</legend>
+      <legend>What brings you aboard? <span class="hint">pick one or both</span></legend>
       <div class="checks">
-        <label><input type="checkbox" name="hangouts" value="discord"> Discord</label>
-        <label><input type="checkbox" name="hangouts" value="reddit"> Reddit</label>
-        <label><input type="checkbox" name="hangouts" value="tiktok"> TikTok</label>
-        <label><input type="checkbox" name="hangouts" value="youtube"> YouTube</label>
-        <label><input type="checkbox" name="hangouts" value="twitch"> Twitch</label>
-        <label><input type="checkbox" name="hangouts" value="other"> Elsewhere</label>
+        <label><input type="checkbox" name="player" checked @change="tracks"> I play the game</label>
+        <label><input type="checkbox" name="maker" @change="tracks"> I make projects</label>
       </div>
     </fieldset>
-    <label>What's the first boat you'd build?
-      <input type="text" name="wouldBuild" maxlength="200" placeholder="e.g. a fast red racer with batik sails">
-    </label>
+    <div :if="state.player">
+      <label>What do you play?
+        <input type="text" name="plays" maxlength="200" placeholder="e.g. Sea of Thieves, Stardew Valley">
+      </label>
+      <fieldset>
+        <legend>Where do you hang out?</legend>
+        <div class="checks">
+          <label><input type="checkbox" name="hangouts" value="discord"> Discord</label>
+          <label><input type="checkbox" name="hangouts" value="reddit"> Reddit</label>
+          <label><input type="checkbox" name="hangouts" value="tiktok"> TikTok</label>
+          <label><input type="checkbox" name="hangouts" value="youtube"> YouTube</label>
+          <label><input type="checkbox" name="hangouts" value="twitch"> Twitch</label>
+          <label><input type="checkbox" name="hangouts" value="other"> Elsewhere</label>
+        </div>
+      </fieldset>
+      <label>What's the first boat you'd build?
+        <input type="text" name="wouldBuild" maxlength="200" placeholder="e.g. a fast red racer with batik sails">
+      </label>
+    </div>
+    <div :if="state.maker">
+      <label>What do you work with? <span class="hint">skills and tools</span>
+        <input type="text" name="skills" maxlength="200" placeholder="e.g. React, user interviews, Figma">
+      </label>
+      <label>What would you like to work on?
+        <input type="text" name="wants" maxlength="200" placeholder="e.g. something for older neighbours in Hove">
+      </label>
+    </div>
     <label class="inline"><input type="checkbox" name="adult"> I'm 18 or over</label>
     <div class="honey" aria-hidden="true"><input type="text" name="company" tabindex="-1" autocomplete="off"></div>
     <div class="check"></div>
@@ -39,7 +56,7 @@
   const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY;
 
   export default class extends Lego {
-    state = { busy: false, error: "" };
+    state = { busy: false, error: "", player: true, maker: false };
 
     connected() {
       this.turnstileToken = "";
@@ -67,6 +84,10 @@
       if (this.widget !== undefined) window.turnstile?.remove(this.widget);
     }
 
+    tracks(event) {
+      const form = event.target.form;
+      this.render({ player: form.elements.player.checked, maker: form.elements.maker.checked });
+    }
     async send(event) {
       event.preventDefault();
       const form = new FormData(event.target);
@@ -76,10 +97,15 @@
         plays: form.get("plays"),
         hangouts: form.getAll("hangouts"),
         wouldBuild: form.get("wouldBuild"),
+        player: form.get("player") === "on",
+        maker: form.get("maker") === "on",
+        skills: form.get("skills"),
+        wants: form.get("wants"),
         adult: form.get("adult") === "on",
         company: form.get("company"),
         token: this.turnstileToken,
       };
+      if (!body.player && !body.maker) return this.render({ error: "Pick at least one: play the game, or make projects." });
       if (!body.adult) return this.render({ error: "The crew is for people aged 18 and over for now." });
       this.render({ busy: true, error: "" });
       try {

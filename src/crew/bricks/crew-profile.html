@@ -1,0 +1,126 @@
+<template>
+  <div class="page">
+  <p class="kicker">Me</p>
+  <h2 :if="state.member">${state.member ? state.member.displayName : ''}</h2>
+  <p class="card" :if="state.loaded && !state.member"><a href="#/">Join the crew</a>, or <a href="#/signin">sign in with email</a> on this device.</p>
+
+  <div class="two" :if="state.member">
+    <form class="card" @submit="save">
+      <h3>What you do here</h3>
+      <div class="checks">
+        <label><input type="checkbox" name="player" :checked="state.member && state.member.isPlayer"> I play the game</label>
+        <label><input type="checkbox" name="maker" :checked="state.member && state.member.isMaker"> I make projects</label>
+      </div>
+      <p></p>
+      <label>What do you work with? <span class="hint">skills and tools</span>
+        <input type="text" name="skills" maxlength="200" :value="state.member ? state.member.skills : ''">
+      </label>
+      <label>What would you like to work on?
+        <input type="text" name="wants" maxlength="200" :value="state.member ? state.member.wants : ''">
+      </label>
+      <p class="error" role="alert" :if="state.error">${state.error}</p>
+      <p class="ok" role="status" :if="state.note">${state.note}</p>
+      <button type="submit">Save</button>
+    </form>
+
+    <section class="card" :if="state.mail">
+      <h3>Email</h3>
+      <p :if="state.member && state.member.email">
+        ${state.member ? state.member.email : ''}
+        <span class="tag gold" :if="state.member && state.member.emailConfirmed">confirmed</span>
+        <span class="tag" :if="state.member && !state.member.emailConfirmed">not confirmed yet</span>
+      </p>
+      <p class="quiet">With a confirmed email you can sign in on another device. Nobody else sees it.</p>
+      <form @submit="email">
+        <label>${state.member && state.member.email ? 'Change or resend' : 'Add your email'}
+          <input type="email" name="email" autocomplete="email" required>
+        </label>
+        <p class="ok" role="status" :if="state.mailNote">${state.mailNote}</p>
+        <button type="submit" class="ghost">Send a confirm link</button>
+      </form>
+    </section>
+  </div>
+
+  <crew-work :if="state.member"></crew-work>
+
+  <section class="card" :if="state.member">
+    <h3>Leave the crew</h3>
+    <div :if="state.leave">
+      <p :if="state.leave && state.leave.blockers.length" class="error">First hand on the projects you lead:</p>
+      <ul :if="state.leave && state.leave.blockers.length">
+        <li :for="b in state.leave.blockers"><a :href="'#/projects/' + b.id">${b.title}</a> (${b.as})</li>
+      </ul>
+      <div :if="state.leave && !state.leave.blockers.length">
+        <p><b>Deleted:</b> ${state.leave ? state.leave.deletes.join(', ') : ''}.</p>
+        <p><b>Kept:</b> ${state.leave ? state.leave.keeps.join(', ') : ''}.</p>
+        <button class="ghost" @click="leave">Leave and delete my account</button>
+      </div>
+    </div>
+    <button class="ghost small" :if="!state.leave" @click="previewLeave">I want to leave</button>
+    <p class="error" :if="state.leaveError">${state.leaveError}</p>
+  </section>
+  </div>
+</template>
+
+<script>
+  import { subscribe, set, load } from "../store.js";
+  import { api } from "../api.js";
+
+  export default class extends Lego {
+    state = { loaded: false, member: null, mail: false, error: "", note: "", mailNote: "", leave: null, leaveError: "" };
+
+    connected() {
+      this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
+      api.mailReady().then(({ ready }) => this.render({ mail: ready })).catch(() => {});
+    }
+    disconnected() {
+      this.off?.();
+    }
+    async save(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.render({ error: "", note: "" });
+      try {
+        await api.updateMe({ player: f.get("player") === "on", maker: f.get("maker") === "on", skills: f.get("skills"), wants: f.get("wants") });
+        await load();
+        this.render({ note: "Saved." });
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+    async email(event) {
+      event.preventDefault();
+      const value = new FormData(event.target).get("email");
+      try {
+        await api.setEmail(value);
+        event.target.reset();
+        await load();
+        this.render({ mailNote: "Check your inbox for a link. It works for 15 minutes." });
+      } catch (err) {
+        this.render({ mailNote: err.message });
+      }
+    }
+    async previewLeave() {
+      try {
+        this.render({ leave: await api.leavePreview(), leaveError: "" });
+      } catch (err) {
+        this.render({ leaveError: err.message });
+      }
+    }
+    async leave() {
+      try {
+        await api.leave();
+        set({ member: null, quests: [], myFeedback: [] });
+        location.hash = "#/";
+      } catch (err) {
+        this.render({ leaveError: err.message });
+      }
+    }
+  }
+</script>
+
+<style>
+  .two { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 800px) { .two { grid-template-columns: 1fr 1fr; align-items: start; } }
+  ul { padding-left: 20px; }
+</style>

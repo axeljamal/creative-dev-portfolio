@@ -9,6 +9,7 @@
       <a href="#/deck" :aria-current="this.here('deck')">Deck</a>
       <a href="#/playtest" :aria-current="this.here('playtest')">Playtest</a>
       <a href="#/team" :aria-current="this.here('team')">Team</a>
+      <a href="#/me" :aria-current="this.here('me')">Me</a>
     </nav>
   </header>
   <main>
@@ -16,6 +17,8 @@
     <crew-deck :if="state.route === 'deck'"></crew-deck>
     <crew-playtest :if="state.route === 'playtest'"></crew-playtest>
     <crew-team :if="state.route === 'team'"></crew-team>
+    <crew-profile :if="state.route === 'me'"></crew-profile>
+    <crew-signin :if="state.route === 'signin'"></crew-signin>
   </main>
   <footer>
     <nav class="play" aria-label="Play">
@@ -33,9 +36,9 @@
 <script>
   import { load } from "../store.js";
 
-  const ROUTES = ["home", "deck", "playtest", "team"];
+  const ROUTES = ["home", "deck", "playtest", "team", "me", "signin"];
   const routeOf = () => {
-    const r = location.hash.replace(/^#\/?/, "").split("/")[0];
+    const r = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
     return ROUTES.includes(r) ? r : "home";
   };
 

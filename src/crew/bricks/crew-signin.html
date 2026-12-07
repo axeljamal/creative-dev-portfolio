@@ -1,0 +1,40 @@
+<template>
+  <div class="page">
+  <p class="kicker">Sign in</p>
+  <h2>Sign in on this device</h2>
+  <p class="error" role="alert" :if="state.expired">That link has expired or was used. Ask for a new one.</p>
+  <form class="card" :if="state.ready" @submit="send">
+    <p>We'll email a link to the address you confirmed on your profile. It works once, for 15 minutes.</p>
+    <label>Email
+      <input type="email" name="email" autocomplete="email" required>
+    </label>
+    <p class="ok" role="status" :if="state.sent">If that email belongs to a crew member, a link is on its way.</p>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+    <button type="submit" :disabled="state.busy">Email me a link</button>
+  </form>
+  <p class="card" :if="state.checked && !state.ready">Signing in by email isn't switched on yet. This device stays signed in once you <a href="#/">join</a>.</p>
+  </div>
+</template>
+
+<script>
+  import { api } from "../api.js";
+
+  export default class extends Lego {
+    state = { ready: false, checked: false, expired: false, sent: false, busy: false, error: "" };
+
+    connected() {
+      this.render({ expired: location.hash.includes("expired=1") });
+      api.mailReady().then(({ ready }) => this.render({ ready, checked: true })).catch(() => this.render({ checked: true }));
+    }
+    async send(event) {
+      event.preventDefault();
+      this.render({ busy: true, error: "", sent: false });
+      try {
+        await api.signin(new FormData(event.target).get("email"));
+        this.render({ busy: false, sent: true, expired: false });
+      } catch (err) {
+        this.render({ busy: false, error: err.message });
+      }
+    }
+  }
+</script>

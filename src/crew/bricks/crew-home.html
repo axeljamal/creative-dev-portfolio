@@ -7,7 +7,7 @@
     <p class="lead" :if="!state.member">Pinisi Yard is a game about building a wooden sailing boat from parts, painting it with batik motifs,
       and racing it round two islands. It isn't finished. The Crew are the first players: you try each build before
       anyone else, and what you tell us decides what gets built next.</p>
-    <p class="lead" :if="state.member">Three quests and you're a full member of the crew. Then each new build lands here first.</p>
+    <p class="lead" :if="state.member">A few quests and you're a full member of the crew.</p>
   </section>
 
   <div :if="!state.loaded" class="quiet">Checking the manifest…</div>
@@ -20,6 +20,7 @@
         <li><b>Build and share boats</b>, and enter crew challenges like the best batik sail.</li>
         <li><b>See your feedback land.</b> Every wave ends with a short note on what we changed because of you.</li>
       </ul>
+      <p class="quiet">Already in the crew? <a href="#/signin">Sign in with email</a>.</p>
       <p class="quiet">No password: this device stays signed in. You can leave at any time, and your posts and feedback leave with you.</p>
     </section>
     <crew-join></crew-join>
@@ -29,10 +30,10 @@
     <crew-quests></crew-quests>
     <section class="card">
       <h3>Next on deck</h3>
-      <p><a href="#/playtest">Playtest Pinisi Yard 0.1</a>: build a boat and tell us how it went.</p>
+      <p :if="state.member && state.member.isPlayer"><a href="#/playtest">Playtest Pinisi Yard 0.1</a>: build a boat and tell us how it went.</p>
+      <p :if="state.member && state.member.isMaker"><a href="#/projects">Find a project</a>: Brighton and Hove projects that need a hand.</p>
       <p><a href="#/deck">Say hello on the deck</a>: tell the crew what you'd build.</p>
-      <p class="quiet">Signed in as ${state.member ? state.member.displayName : ''}.
-        <button class="ghost small" @click="leave">Leave the crew</button></p>
+      <p class="quiet">Signed in as ${state.member ? state.member.displayName : ''}. <a href="#/me">Your profile</a></p>
       <p class="error" :if="state.error">${state.error}</p>
     </section>
   </div>
@@ -40,8 +41,7 @@
 </template>
 
 <script>
-  import { subscribe, set } from "../store.js";
-  import { api } from "../api.js";
+  import { subscribe } from "../store.js";
 
   export default class extends Lego {
     state = { loaded: false, member: null, error: "" };
@@ -51,22 +51,6 @@
     }
     disconnected() {
       this.off?.();
-    }
-    async leave() {
-      if (!this.confirming) {
-        this.confirming = true;
-        this.render({ error: "Press again to leave. Your posts and feedback will be deleted." });
-        return;
-      }
-      try {
-        await api.leave();
-        set({ member: null, quests: [], myFeedback: [] });
-        this.render({ error: "" });
-      } catch (err) {
-        this.render({ error: err.message });
-      } finally {
-        this.confirming = false;
-      }
     }
   }
 </script>
