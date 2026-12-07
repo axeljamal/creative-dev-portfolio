@@ -3,6 +3,8 @@
 // Locally, .dev.vars uses Turnstile's always-pass test secret and ADMIN_DEV_BYPASS, so joins and team calls need no secrets.
 // Every run makes new members with random names; they are real rows in the LOCAL database only.
 
+import { execFileSync } from "node:child_process";
+
 const BASE = process.env.CREW_BASE ?? "http://localhost:5288";
 const run = Math.random().toString(36).slice(2, 7);
 
@@ -358,4 +360,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`— ${name}`);
     await sections[name]();
   }
+  cleanUp();
+}
+
+/**
+ * Deletes what this run made, so test members never pile up in the local database. Every name, title and wave
+ * this script creates ends in the run tag. Local only: it never runs against a deployed site.
+ */
+function cleanUp() {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) return;
+  const sql = [
+    `DELETE FROM crew_projects WHERE title LIKE '% ${run}'`,
+    `DELETE FROM crew_waves WHERE title LIKE '% ${run}'`,
+    `DELETE FROM crew_members WHERE display_name LIKE '% ${run}'`, // their posts, feedback, votes and requests go with them
+  ].join("; ");
+  execFileSync("npx", ["wrangler", "d1", "execute", "creative-dev-portfolio", "--local", "--command", sql], { stdio: "ignore" });
+  console.log(`cleaned up run ${run}`);
 }

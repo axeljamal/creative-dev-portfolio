@@ -16,10 +16,10 @@
     <h3 id="now-heading">The crew right now</h3>
     <ul class="facts">
       <li><b>${state.now ? state.now.members : 0}</b> ${state.now && state.now.members === 1 ? 'member' : 'members'}<span class="quiet" :if="state.now && !state.now.members"> · nobody yet: the first to join shape the first builds</span></li>
-      <li :if="state.now && state.now.wave"><b>Open build:</b>&nbsp;<a href="#/playtest">${state.now ? (state.now.wave ? state.now.wave.build + ', ' + state.now.wave.title : '') : ''}</a></li>
+      <li :if="state.now && state.now.wave"><b>Open build:</b> <a href="#/playtest">${state.now ? (state.now.wave ? state.now.wave.build + ', ' + state.now.wave.title : '') : ''}</a></li>
       <li :if="state.now && !state.now.wave"><b>No build open for testing</b><span class="quiet"> · the team opens one from the Team page when it's ready</span></li>
-      <li><b>${state.now ? state.now.projects.open : 0}</b>&nbsp;<a href="#/projects">projects</a> under way<span :if="state.now && state.now.projects.needLead">, <b>${state.now ? state.now.projects.needLead : 0}</b> looking for a lead</span></li>
-      <li><b>${state.now ? state.now.posts : 0}</b> posts on&nbsp;<a href="#/deck">the deck</a><span class="quiet" :if="state.now && !state.now.posts"> · nothing yet: say what you'd build</span></li>
+      <li><b>${state.now ? state.now.projects.open : 0}</b> <a href="#/projects">projects</a> under way<span :if="state.now && state.now.projects.needLead">, <b>${state.now ? state.now.projects.needLead : 0}</b> looking for a lead</span></li>
+      <li><b>${state.now ? state.now.posts : 0}</b> <a href="#/deck">posts on the deck</a><span class="quiet" :if="state.now && !state.now.posts"> · nothing yet: say what you'd build</span></li>
     </ul>
   </section>
 

@@ -38,6 +38,7 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; margin: 0 0 
 label .hint, legend .hint, .hint { font-weight: 400; font-size: 14px; color: var(--pearl-soft); }
 .facts { padding-left: 20px; margin: 0; }
 .facts li { margin: 0 0 6px; }
+.facts b + a { margin-left: 0.3em; } /* the compiler drops the space between a bold figure and a link */
 .starters ul { list-style: none; padding: 0; margin: 0; }
 .starters li { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .purpose { color: var(--pearl-soft); font-size: 15px; max-width: 70ch; }
