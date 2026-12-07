@@ -229,74 +229,92 @@
 </script>
 
 <style>
+  /* Liquid Glass after Gasphere (tokens --lg-* in crew/index.html): glass for what floats (the top bar, round buttons,
+     the message bar, sheets); bubbles from others are clear glass, yours tinted glass in The Crew's blue. */
   .convo { max-width: 720px; margin: 0 auto; min-height: calc(100vh - 220px); display: flex; flex-direction: column; }
   .bar {
-    display: flex; align-items: center; gap: 12px; padding: 0 0 12px; margin: 0 0 8px;
-    border-bottom: 0.5px solid rgba(0, 0, 0, 0.15);
+    display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 0 0 12px; border-radius: 28px;
+    background-image: var(--lg-sheet); -webkit-backdrop-filter: var(--lg-sheet-blur); backdrop-filter: var(--lg-sheet-blur);
+    box-shadow: var(--lg-card-shadow);
   }
-  .back { font: 400 40px/1 var(--sans); color: var(--blue); text-decoration: none; padding: 0 8px 4px 0; }
+  .back, .round {
+    flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
+    background-image: var(--lg-clear); -webkit-backdrop-filter: var(--lg-clear-blur); backdrop-filter: var(--lg-clear-blur);
+    box-shadow: var(--lg-clear-shadow); color: var(--blue); text-decoration: none;
+    transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .back { font: 500 30px/1 var(--sans); padding-bottom: 4px; }
+  .round { font: 700 18px/1 var(--sans); color: var(--ink); }
   .who { flex: 1; min-width: 0; }
-  .who h2 { margin: 0; font: 800 22px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who h2 { margin: 0; font: 800 20px/1.2 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font-size: 14px; color: var(--blue); text-decoration: none; }
-  .round {
-    width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
-    background: rgba(255, 255, 255, 0.7); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); font: 700 18px/1 var(--sans);
-  }
   .log { list-style: none; margin: 0; padding: 8px 0 16px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
-  .hello { align-self: center; color: #5b6470; margin: 24px 0; }
+  .hello { align-self: center; color: #45505e; margin: 24px 0; }
+  .log li { scroll-margin-bottom: 96px; }
   .msg { max-width: 80%; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .msg.mine { align-self: flex-end; align-items: flex-end; }
-  .name { font-size: 12px; color: #5b6470; margin: 6px 0 0 12px; }
+  .name { font-size: 12px; color: #45505e; margin: 6px 0 0 12px; }
   .bubble {
-    padding: 9px 15px; border-radius: 20px; font-size: 16px; line-height: 1.4;
-    background: #fff; color: var(--ink); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+    padding: 9px 15px; border-radius: 20px; font-size: 16px; line-height: 1.4; color: var(--ink);
+    background-image: var(--lg-card); -webkit-backdrop-filter: var(--lg-card-blur); backdrop-filter: var(--lg-card-blur);
+    box-shadow: var(--lg-card-shadow);
     white-space: pre-wrap; overflow-wrap: anywhere; cursor: default;
     -webkit-user-select: text; user-select: text; -webkit-touch-callout: none;
   }
-  .mine .bubble { background: var(--blue); color: #fff; box-shadow: none; }
+  .mine .bubble { background-image: var(--lg-tint); color: #fff; box-shadow: var(--lg-rim), 0 0 0 0.5px rgba(0, 40, 100, 0.35), 0 6px 16px -8px rgba(0, 60, 140, 0.45); }
   .bubble:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-  .time { font-size: 12px; color: #5b6470; padding: 0 6px; }
-  /* Gasphere's message bar: a glass pill with a round send button, held at the bottom */
+  .time { font-size: 12px; color: #45505e; padding: 0 6px; }
+  /* the message bar: Gasphere's glass capsule, held at the bottom, with a drop of tinted glass to send */
   .compose {
     position: sticky; bottom: 16px; display: flex; align-items: flex-end; gap: 6px;
     padding: 6px 6px 6px 8px; border-radius: 30px;
-    background: rgba(255, 255, 255, 0.72); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
-    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15), 0 8px 24px rgba(0, 0, 0, 0.12);
+    background-image: var(--lg-capsule); -webkit-backdrop-filter: var(--lg-capsule-blur); backdrop-filter: var(--lg-capsule-blur);
+    box-shadow: var(--lg-capsule-shadow);
   }
+  .compose:focus-within { box-shadow: 0 0 0 1.5px rgba(0, 85, 191, 0.55), var(--lg-capsule-shadow); }
   .compose .field { flex: 1; margin: 0; display: flex; }
   .compose textarea {
     flex: 1; resize: none; border: 0; background: transparent; outline: none; box-shadow: none;
     font: 17px/1.35 var(--sans); color: var(--ink); padding: 10px 8px; min-height: 0; max-height: 140px;
   }
-  .compose:focus-within { box-shadow: 0 0 0 2px var(--blue), 0 8px 24px rgba(0, 0, 0, 0.12); }
+  .compose textarea::placeholder { color: #5d6875; }
   .send {
-    flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
-    background: var(--blue); color: #fff; font: 700 20px/1 var(--sans);
+    flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer; color: #fff; font: 700 20px/1 var(--sans);
+    background-image: var(--lg-tint); box-shadow: var(--lg-rim), 0 0 0 0.5px rgba(0, 40, 100, 0.35), 0 4px 12px -4px rgba(0, 60, 140, 0.5);
+    transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
   }
   .send:disabled { opacity: 0.6; }
-  /* the messages screens keep Gasphere's flat, rounded controls, not The Crew's brick buttons */
-  .send, .round, .choice, .link { box-shadow: none; min-height: 0; translate: none; }
-  .send:hover, .send:active:not(:disabled) { background: #1a6ad6; box-shadow: none; translate: none; }
-  .round:hover, .round:active { background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); translate: none; }
-  .choice:hover, .choice:active:not(:disabled) { background: #e6ebf2; box-shadow: none; translate: none; }
-  .choice.cancel:hover, .choice.cancel:active { background: #f6f7f9; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
-  .link:hover, .link:active { background: none; box-shadow: none; translate: none; text-decoration: underline; }
+  /* glass answers a press by giving a little, as in iOS; no brick shadows here */
+  .send, .round, .back, .choice, .link { min-height: 0; translate: none; background-color: transparent; }
+  .send:hover, .round:hover, .back:hover { filter: brightness(1.06); }
+  .send:hover, .send:active, .round:hover, .round:active, .back:hover, .choice:hover, .choice:active { background-color: transparent; }
+  .send:active:not(:disabled), .round:active, .back:active, .choice:active { transform: scale(0.94); translate: none; }
+  .send:hover, .send:active { background-image: var(--lg-tint); box-shadow: var(--lg-rim), 0 0 0 0.5px rgba(0, 40, 100, 0.35), 0 4px 12px -4px rgba(0, 60, 140, 0.5); }
+  .round:hover, .round:active { background-image: var(--lg-clear); box-shadow: var(--lg-clear-shadow); }
   .send:focus-visible, .back:focus-visible, .round:focus-visible, .choice:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
   .blocked {
-    position: sticky; bottom: 16px; margin: 0; padding: 14px; border-radius: 24px; text-align: center; color: #5b6470;
-    background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15);
+    position: sticky; bottom: 16px; margin: 0; padding: 14px; border-radius: 24px; text-align: center; color: #45505e;
+    background-image: var(--lg-sheet); -webkit-backdrop-filter: var(--lg-sheet-blur); backdrop-filter: var(--lg-sheet-blur); box-shadow: var(--lg-card-shadow);
   }
-  .link { border: 0; background: none; padding: 0; color: var(--blue); font: 600 inherit/inherit var(--sans); cursor: pointer; }
-  .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); z-index: 10; }
+  .link { border: 0; background: none; padding: 0; color: var(--blue); font: 600 inherit/inherit var(--sans); cursor: pointer; box-shadow: none; }
+  .link:hover, .link:active { background: none; box-shadow: none; text-decoration: underline; transform: none; }
+  .scrim { position: fixed; inset: 0; background: rgba(12, 38, 78, 0.22); z-index: 10; }
   .sheet {
     position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 11; width: min(420px, calc(100vw - 32px));
-    display: grid; gap: 8px; padding: 16px; border-radius: 24px; background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    display: grid; gap: 8px; padding: 16px; border-radius: 28px;
+    background-image: var(--lg-sheet); -webkit-backdrop-filter: var(--lg-sheet-blur); backdrop-filter: var(--lg-sheet-blur);
+    box-shadow: var(--lg-sheet-shadow), 0 20px 50px -10px rgba(12, 38, 78, 0.35);
   }
   .sheet-title { margin: 0; font-weight: 700; text-align: center; }
   .sheet .quiet { margin: 0; text-align: center; overflow-wrap: anywhere; }
-  .choice { padding: 13px; border-radius: 14px; border: 0; background: #f1f4f8; font: 600 16px/1 var(--sans); color: var(--blue); cursor: pointer; }
-  .choice.danger { color: #d0302f; }
-  .choice.cancel { background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); color: var(--ink); }
+  .choice {
+    padding: 13px; border-radius: 16px; border: 0; cursor: pointer; font: 600 16px/1 var(--sans); color: var(--blue);
+    background-image: var(--lg-drop); box-shadow: var(--lg-drop-shadow); transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .choice:hover { background-image: var(--lg-drop); box-shadow: var(--lg-drop-shadow); filter: brightness(1.03); }
+  .choice.danger { color: #c62828; }
+  .choice.cancel { color: var(--ink); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 560px) { .msg { max-width: 88%; } .convo { min-height: calc(100vh - 260px); } }
+  @media (prefers-reduced-motion: reduce) { .send, .round, .back, .choice { transition: none; } }
 </style>

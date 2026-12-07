@@ -47,6 +47,43 @@
         --mono: Fredoka, "Arial Rounded MT Bold", system-ui, sans-serif;
         --gut: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
         color-scheme: light;
+
+        /* Liquid Glass for Messages, after Gasphere's src/ui/Glass.tsx (iOS 27's refinements): a darkened edge round
+           every piece of glass, a lit top rim and a diagonal sheen, and a heavy blur with boosted colour. The edge and
+           shadows are tinted navy to sit on The Crew's sky rather than Gasphere's cream. */
+        --lg-edge: rgba(12, 38, 78, 0.24);
+        --lg-shade: rgba(12, 38, 78, 0.18);
+        --lg-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 42%);
+        --lg-rim: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -1px 1px rgba(255, 255, 255, 0.13), inset 0 0 0 0.5px rgba(255, 255, 255, 0.32);
+        /* clear glass: round buttons, bubbles from others */
+        --lg-clear: var(--lg-sheen), linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5));
+        --lg-clear-blur: blur(26px) saturate(180%);
+        --lg-clear-shadow: var(--lg-rim), 0 0 0 0.5px var(--lg-edge), 0 10px 28px -10px var(--lg-shade), 0 1px 3px var(--lg-shade);
+        /* the floating message bar: a thin pane over a light blur, a glow inside the edge, a lifted shadow */
+        --lg-capsule: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 55%), linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4));
+        --lg-capsule-blur: blur(12px) saturate(210%) brightness(1.06);
+        --lg-capsule-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.9), inset 0 -1px 0.5px rgba(255, 255, 255, 0.45), inset 0 0 14px rgba(255, 255, 255, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5), 0 0 0 0.5px var(--lg-edge), 0 14px 34px -10px rgba(12, 38, 78, 0.3), 0 2px 6px rgba(12, 38, 78, 0.1);
+        /* tinted glass in The Crew's blue: send, New message, your own bubbles */
+        --lg-tint: var(--lg-sheen), linear-gradient(rgba(0, 85, 191, 0.86), rgba(0, 85, 191, 0.86));
+        /* filled glass: inbox rows, a thicker pane so text stays easy to read */
+        --lg-card: var(--lg-sheen), linear-gradient(rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.66));
+        --lg-card-blur: blur(20px) saturate(170%);
+        --lg-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 0.5px rgba(255, 255, 255, 0.32), 0 0 0 0.5px var(--lg-edge), 0 8px 22px -12px var(--lg-shade);
+        /* sheets and the top bar */
+        --lg-sheet: var(--lg-sheen), linear-gradient(rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.8));
+        --lg-sheet-blur: blur(32px) saturate(180%);
+        --lg-sheet-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 0 0 0.5px var(--lg-edge), 0 -10px 40px -12px var(--lg-shade);
+        /* a smaller drop of glass inside a sheet: its choices */
+        --lg-drop: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.35));
+        --lg-drop-shadow: inset 0 1px 0.5px #fff, inset 0 0 0 0.5px rgba(255, 255, 255, 0.6), 0 0 0 0.5px var(--lg-edge), 0 2px 8px rgba(12, 38, 78, 0.12);
+      }
+      /* Reduce Transparency: the same shapes, solid */
+      @media (prefers-reduced-transparency: reduce) {
+        :root {
+          --lg-clear: linear-gradient(#fff, #fff); --lg-capsule: linear-gradient(#fff, #fff); --lg-card: linear-gradient(#fff, #fff);
+          --lg-sheet: linear-gradient(#fff, #fff); --lg-drop: linear-gradient(#f1f4f8, #f1f4f8); --lg-tint: linear-gradient(#0055bf, #0055bf);
+          --lg-clear-blur: none; --lg-capsule-blur: none; --lg-card-blur: none; --lg-sheet-blur: none;
+        }
       }
       html, body { margin: 0; color: var(--pearl); font-family: var(--sans); }
       html { background: #e9f5fd; }
