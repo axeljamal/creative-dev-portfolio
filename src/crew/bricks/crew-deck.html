@@ -30,7 +30,7 @@
         <p :if="p.learned"><b>Learned:</b> ${p.learned}</p>
         <p :if="p.decided"><b>Decided:</b> ${p.decided}</p>
         <p :if="p.next"><b>Next:</b> ${p.next}</p>
-        <p :if="p.roleWanted"><a class="btn small" :href="'#/projects/' + p.project.id + '?role=' + p.roleWanted">Join as ${this.roleName(p.roleWanted)}</a></p>
+        <p :if="p.roleWanted && !p.is_demo"><a class="btn small" :href="'#/projects/' + p.project.id + '?role=' + p.roleWanted">Join as ${this.roleName(p.roleWanted)}</a></p>
       </div>
       <div class="report" :if="state.member">
         <button class="ghost small" :if="state.reporting !== p.id" :value="p.id" :name="p.type" @click="startReport">Report</button>
