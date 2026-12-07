@@ -8,9 +8,9 @@ import { checkFeedback, checkJoin, checkMaker, checkPost, checkReport } from "..
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
-import { handleProjects, listProjects, projectHealth, teamProject, teamProjects } from "./crew-projects";
+import { handleProjects, listProjects, projectHealth, teamProject, teamProjects, teamSetLead } from "./crew-projects";
 import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
-import { canSendMore, linkExpiry, linkUsable } from "../src/crew/logic/signin";
+import { canSendMore, LINK_MINUTES, linkExpiry, linkUsable } from "../src/crew/logic/signin";
 
 const TAG_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const COOKIE = "crew";
@@ -42,7 +42,13 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   if (path === "/mail" && method === "GET") return json({ ready: mailReady(env, request) });
   if (path === "/signin" && method === "POST") return askForLink(request, env);
   const linkToken = path.match(/^\/signin\/([\w-]+)$/)?.[1];
-  if (linkToken && method === "GET") return openLink(env, linkToken);
+  // opening a link only shows a button (mail scanners open links too); the button's POST does the work
+  if (linkToken && method === "GET") return linkPage(env, linkToken);
+  if (linkToken && method === "POST") {
+    const from = request.headers.get("Origin");
+    if (from !== new URL(request.url).origin) return linkBack("signin?expired=1");
+    return openLink(env, linkToken);
+  }
 
   // everything else needs a member
   const me = await member(request, env);
@@ -170,7 +176,8 @@ async function addEmail(request: Request, env: MailEnv, me: Member) {
   if (!EMAIL_RE.test(email) || email.length > 320) return json({ error: "That email address doesn't look right." }, 400);
   const taken = await env.DB.prepare("SELECT 1 FROM crew_members WHERE email = ? AND email_confirmed_at IS NOT NULL AND removed_at IS NULL AND id <> ?")
     .bind(email, me.id).first();
-  if (taken) return json({ error: "Another crew member already uses that email." }, 409);
+  // the same answer as a free address, so this form can't be used to find out who is a member
+  if (taken) return json({ ok: true });
   await env.DB.prepare("UPDATE crew_members SET email = ?, email_confirmed_at = CASE WHEN email = ? THEN email_confirmed_at ELSE NULL END WHERE id = ?")
     .bind(email, email, me.id).run();
   const headers = await sendLink(request, env, me.id, email, "confirm");
@@ -192,9 +199,29 @@ async function askForLink(request: Request, env: MailEnv) {
   return json({ ok: true }, 200, headers);
 }
 
+const linkBack = (hash: string, headers: Record<string, string> = {}) =>
+  new Response(null, { status: 303, headers: { Location: `/crew/#/${hash}`, ...headers } });
+
+/** the page a sign-in or confirm link opens: one button, nothing spent until it is pressed */
+async function linkPage(env: MailEnv, token: string) {
+  const row = await env.DB.prepare("SELECT purpose, expires_at, used_at FROM crew_signin_tokens WHERE token_hash = ?")
+    .bind(await sha256(token)).first<{ purpose: string; expires_at: string; used_at: string | null }>();
+  const usable = linkUsable(row, new Date());
+  const confirm = row?.purpose === "confirm";
+  const title = !usable ? "That link has expired" : confirm ? "Confirm your email" : "Sign in to The Crew";
+  const body = !usable
+    ? `<p>Links work once, for ${LINK_MINUTES} minutes.</p><p><a href="/crew/#/signin">Ask for a new one</a></p>`
+    : `<form method="post"><button type="submit">${confirm ? "Confirm my email" : "Sign in on this device"}</button></form>`;
+  const html = `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title>
+<style>body{font:18px/1.5 system-ui,sans-serif;background:#dff0fb;color:#1b1b1b;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}main{background:#fff;border:3px solid #1b1b1b;border-radius:16px;box-shadow:0 5px 0 #1b1b1b;padding:28px;max-width:420px}h1{margin:0 0 16px;font-size:26px}button{font:700 18px system-ui,sans-serif;background:#ffd400;border:3px solid #1b1b1b;border-radius:12px;padding:12px 20px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #0057d9;outline-offset:3px}a{color:#0047b3}</style></head>
+<body><main><h1>${title}</h1>${body}</main></body></html>`;
+  return new Response(html, {
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" },
+  });
+}
+
 async function openLink(env: MailEnv, token: string) {
-  const back = (hash: string, headers: Record<string, string> = {}) =>
-    new Response(null, { status: 302, headers: { Location: `/crew/#/${hash}`, ...headers } });
+  const back = linkBack;
   const hash = await sha256(token);
   const row = await env.DB.prepare("SELECT member_id, email, purpose, expires_at, used_at FROM crew_signin_tokens WHERE token_hash = ?")
     .bind(hash).first<{ member_id: string; email: string; purpose: string; expires_at: string; used_at: string | null }>();
@@ -329,6 +356,8 @@ async function team(request: Request, env: Env, path: string, method: string) {
     const one = await teamProject(env, teamProjectId, demo);
     return one ? json(one) : json({ error: "That project isn't here." }, 404);
   }
+  const leadFor = path.match(/^\/projects\/([\w-]+)\/lead$/)?.[1];
+  if (leadFor && method === "POST") return teamSetLead(request, env, leadFor, demo);
 
   if (path === "/waves" && method === "GET") {
     const { results } = await env.DB.prepare(

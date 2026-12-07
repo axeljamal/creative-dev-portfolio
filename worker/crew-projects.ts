@@ -71,10 +71,10 @@ export async function handleProjects(request: Request, env: Env, path: string, m
   const mid = rest.match(/^\/members\/([\w-]+)$/)?.[1];
   if (mid && method === "POST") return isLead ? setRole(request, env, project, mid) : leadOnly();
   if (mid && method === "DELETE") {
-    if (mid === me.id) {
-      if (isLead) return json({ error: "Hand the lead to someone first." }, 409);
-      if (project.safeguarding_lead_id === me.id) return json({ error: "Hand the safeguarding lead to someone first." }, 409);
-    } else if (!isLead) return leadOnly();
+    if (mid === me.id && isLead) return json({ error: "Hand the lead to someone first." }, 409);
+    if (mid !== me.id && !isLead) return leadOnly();
+    // whoever does the removing, the safeguarding lead has to be someone on the team
+    if (project.safeguarding_lead_id === mid) return json({ error: "Name another safeguarding lead first." }, 409);
     await env.DB.prepare("DELETE FROM crew_project_members WHERE project_id = ? AND member_id = ? AND role <> 'lead'").bind(project.id, mid).run();
     return json({ ok: true });
   }
@@ -525,4 +525,22 @@ export async function projectHealth(env: Env, demo: number) {
     stalled: results.filter((p) => p.status === "active" && stalled(p.updated_at, now)).length,
     doneThisMonth: results.filter((p) => p.status === "done" && p.ended_at?.startsWith(month)).length,
   };
+}
+
+/** the team names a new lead for a project that lost its lead (a moderator removed them); only someone already on the project */
+export async function teamSetLead(request: Request, env: Env, id: string, demo: number) {
+  const project = await env.DB.prepare("SELECT id FROM crew_projects WHERE id = ? AND is_demo = ?").bind(id, demo).first<{ id: string }>();
+  if (!project) return json({ error: "That project isn't here." }, 404);
+  const memberId = (await request.json<{ memberId?: unknown }>().catch(() => null))?.memberId;
+  const onTeam = typeof memberId === "string" && await env.DB.prepare(
+    `SELECT 1 FROM crew_project_members pm JOIN crew_members m ON m.id = pm.member_id
+     WHERE pm.project_id = ? AND pm.member_id = ? AND m.removed_at IS NULL AND m.is_demo = ?`,
+  ).bind(id, memberId, demo).first();
+  if (!onTeam) return json({ error: "Pick someone already on the project." }, 409);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE crew_project_members SET role = 'member' WHERE project_id = ? AND role = 'lead'").bind(id),
+    env.DB.prepare("UPDATE crew_project_members SET role = 'lead' WHERE project_id = ? AND member_id = ?").bind(id, memberId),
+    env.DB.prepare("UPDATE crew_projects SET lead_id = ?, updated_at = ? WHERE id = ?").bind(memberId, new Date().toISOString(), id),
+  ]);
+  return json({ ok: true });
 }

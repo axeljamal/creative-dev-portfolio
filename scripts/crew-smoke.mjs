@@ -205,20 +205,21 @@ const sections = {
     const set = await m.as("/me/email", { method: "POST", body: { email } });
     const confirmLink = set.headers.get("x-dev-link");
     expect(set.status === 200 && !!confirmLink, "adding an email sends a confirm link");
-    const confirmed = await fetch(confirmLink, { redirect: "manual" });
-    expect(confirmed.status === 302 && (await m.as("/me")).data.member.emailConfirmed, "opening it confirms the email");
+    const press = (url) => fetch(url, { method: "POST", redirect: "manual", headers: { Origin: new URL(url).origin } });
+    const confirmed = await press(confirmLink);
+    expect(confirmed.status === 303 && (await m.as("/me")).data.member.emailConfirmed, "opening it confirms the email");
 
     const unknown = await pub("/signin", { method: "POST", body: { email: `nobody-${run}@example.com` } });
     expect(unknown.status === 200 && unknown.data.ok && !unknown.headers.get("x-dev-link"), "an unknown email gets the same answer and no link");
     const asked = await pub("/signin", { method: "POST", body: { email: email.toUpperCase() } });
     const link = asked.headers.get("x-dev-link");
     expect(asked.data.ok && !!link, "a member's email gets a sign-in link");
-    const opened = await fetch(link, { redirect: "manual" });
+    const opened = await press(link);
     const cookie = opened.headers.get("set-cookie")?.split(";")[0];
-    expect(opened.status === 302 && !!cookie, "opening it signs in on this device");
+    expect(opened.status === 303 && !!cookie, "opening it signs in on this device");
     const me = await pub("/me", { cookie });
     expect(me.data.member?.id === m.member.id, "as the same member");
-    const again = await fetch(link, { redirect: "manual" });
+    const again = await press(link);
     expect(again.headers.get("location")?.includes("expired=1") && !again.headers.get("set-cookie"), "the link doesn't work twice");
 
     const third = await pub("/signin", { method: "POST", body: { email } });
@@ -226,7 +227,52 @@ const sections = {
     const fourth = await pub("/signin", { method: "POST", body: { email } });
     expect(fourth.data.ok && !fourth.headers.get("x-dev-link"), "a fourth isn't, with the same answer");
     const other = await join("Copycat");
-    expect((await other.as("/me/email", { method: "POST", body: { email } })).status === 409, "another member can't take a confirmed email");
+    const copy = await other.as("/me/email", { method: "POST", body: { email } });
+    expect(copy.status === 200 && copy.data.ok && !copy.headers.get("x-dev-link"), "a confirmed email gets the same answer and no link when someone else adds it");
+    expect((await other.as("/me")).data.member.email !== email, "and it isn't put on their account");
+  },
+
+  async "review-fixes"() {
+    // sign-in links: opening one (as a mail scanner would) spends nothing; the button on the page does the work
+    const m = await join("Scanned");
+    const email = `scanned-${run}@example.com`;
+    const confirmLink = (await m.as("/me/email", { method: "POST", body: { email } })).headers.get("x-dev-link");
+    const peek = await fetch(confirmLink, { redirect: "manual" });
+    expect(peek.status === 200 && !peek.headers.get("set-cookie") && (await peek.text()).includes("<form"), "opening a link shows a page with a button");
+    expect(!(await m.as("/me")).data.member.emailConfirmed, "just opening it confirms nothing");
+    const origin = new URL(confirmLink).origin;
+    const press = (url, from = origin) => fetch(url, { method: "POST", redirect: "manual", headers: { Origin: from } });
+    expect((await press(confirmLink)).status === 303 && (await m.as("/me")).data.member.emailConfirmed, "pressing the button confirms");
+    const link = (await pub("/signin", { method: "POST", body: { email } })).headers.get("x-dev-link");
+    await fetch(link, { redirect: "manual" });
+    const foreign = await press(link, "https://elsewhere.example");
+    expect(!foreign.headers.get("set-cookie"), "a form on another site can't use a link");
+    const signed = await press(link);
+    expect(signed.status === 303 && !!signed.headers.get("set-cookie"), "pressing it on this site signs in, after a scanner opened it");
+
+    // the safeguarding lead can't be taken off the team while they hold the role
+    const lead = await join("Lead", { maker: true });
+    const helper = await join("Helper");
+    const { data: made } = await lead.as("/projects", { method: "POST", body: { title: `Safeguarding ${run}`, kind: "community" } });
+    const id = made.id;
+    const req = await helper.as(`/projects/${id}/requests`, { method: "POST", body: { role: "interviewer" } });
+    await lead.as(`/projects/${id}/requests/${req.data.id}`, { method: "POST", body: { decision: "accept" } });
+    await lead.as(`/projects/${id}`, { method: "PATCH", body: { safeguardingLeadId: helper.member.id } });
+    const off = await lead.as(`/projects/${id}/members/${helper.member.id}`, { method: "DELETE" });
+    expect(off.status === 409, "the lead can't remove the safeguarding lead from the team");
+
+    // a moderator removes the lead: the team names a new one, but only someone on the project
+    await lead.as("/deck", { method: "POST", body: { body: `bye ${run}` } });
+    const post = (await pub("/deck")).data.posts.find((p) => p.body === `bye ${run}`);
+    await helper.as("/report", { method: "POST", body: { targetType: "post", targetId: post.id, reason: "spam" } });
+    const report = (await team("/reports")).data.reports.find((r) => r.target_id === post.id);
+    await team(`/reports/${report.id}`, { method: "POST", body: { action: "removed" } });
+    const outsider = await join("Outsider");
+    expect((await team(`/projects/${id}/lead`, { method: "POST", body: { memberId: outsider.member.id } })).status === 409, "the team can't make an outsider the lead");
+    expect((await team(`/projects/${id}/lead?demo=1`, { method: "POST", body: { memberId: helper.member.id } })).status === 404, "nor act on a real project in demo mode");
+    expect((await team(`/projects/${id}/lead`, { method: "POST", body: { memberId: helper.member.id } })).status === 200, "the team names someone on the project as lead");
+    const view = (await helper.as(`/projects/${id}`)).data;
+    expect(view.role === "lead" && view.project.lead_id === helper.member.id, "they can run it again");
   },
 };
 
