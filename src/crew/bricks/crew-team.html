@@ -12,8 +12,8 @@
 
   <div :if="!state.locked">
     <div class="bar">
-      <label class="inline"><input type="checkbox" :checked="state.demo" @change="toggleDemo"> Show the demo crew</label>
-      <span class="tag" :if="state.demo">demo data: made up</span>
+      <label class="inline"><input type="checkbox" :checked="state.demo" @change="toggleDemo"> Show the sample crew</label>
+      <span class="tag" :if="state.demo">sample data: made up</span>
       <span class="tag gold" :if="!state.demo">real players</span>
     </div>
     <p class="error" :if="state.error">${state.error}</p>

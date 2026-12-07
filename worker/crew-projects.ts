@@ -9,6 +9,7 @@ import {
 } from "../src/crew/logic/projects";
 import { checkItem, checkJoinRequest, checkMove, checkParticipant, checkPlayback, checkProject } from "../src/crew/logic/validate";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
+import { stillNeeded, suggestionById } from "../src/crew/logic/suggestions";
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 const now = () => new Date().toISOString();
@@ -18,7 +19,7 @@ type Project = {
   id: string; title: string; hill: string; challenge: string; area: string; kind: string; participation: string;
   host_name: string; host_url: string; stage: StageKey; status: string; lead_id: string | null;
   safeguarding_lead_id: string | null; facilitators_checked: number; vote_round: number; wave_id: string | null;
-  ended_at: string | null; created_at: string; updated_at: string; is_demo: number;
+  ended_at: string | null; created_at: string; updated_at: string; is_demo: number; suggestion_id: string | null;
 };
 type ItemRow = {
   id: string; stage: string; kind: string; body: string; data: string; parent_id: string | null;
@@ -38,7 +39,7 @@ const parse = (raw: string) => {
 /** the public list: anyone, signed in or not, sees which projects exist and how they're going */
 export async function listProjects(env: Env, me: Member | null) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at, p.is_demo,
+    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at, p.is_demo, p.suggestion_id,
        (SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) AS members,
        (SELECT MAX(created_at) FROM crew_playbacks WHERE project_id = p.id AND hidden_at IS NULL) AS lastPlayback
      FROM crew_projects p WHERE p.is_demo = ? ORDER BY p.status = 'active' DESC, p.updated_at DESC`,
@@ -115,15 +116,25 @@ const touch = (env: Env, id: string) => env.DB.prepare("UPDATE crew_projects SET
 
 async function createProject(request: Request, env: Env, me: Member) {
   if (!me.is_maker) return json({ error: "Projects are for makers. Turn on “I make projects” in your profile." }, 403);
-  const checked = checkProject(await body(request));
+  const raw = await body(request);
+  const checked = checkProject(raw);
   if (!checked.ok) return json({ error: checked.error }, 400);
   const p = checked.value;
+  // started from a suggested project: it must be a real suggestion, and only one runs at a time
+  const suggestionId = typeof raw?.suggestionId === "string" && raw.suggestionId ? raw.suggestionId : null;
+  if (suggestionId && !suggestionById(suggestionId)) return json({ error: "That isn't one of the suggested projects." }, 400);
+  if (suggestionId) {
+    const running = await env.DB.prepare(
+      "SELECT id FROM crew_projects WHERE suggestion_id = ? AND is_demo = ? AND status IN ('active', 'paused') LIMIT 1",
+    ).bind(suggestionId, me.is_demo).first<{ id: string }>();
+    if (running) return json({ error: "Someone has already started this one. Ask to join their team instead.", projectId: running.id }, 409);
+  }
   const id = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO crew_projects (id, title, hill, challenge, area, kind, participation, host_name, host_url, lead_id, is_demo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, p.title, p.hill, p.challenge, p.area, p.kind, p.participation, p.hostName, p.hostUrl, me.id, me.is_demo),
+      `INSERT INTO crew_projects (id, title, hill, challenge, area, kind, participation, host_name, host_url, lead_id, is_demo, suggestion_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, p.title, p.hill, p.challenge, p.area, p.kind, p.participation, p.hostName, p.hostUrl, me.id, me.is_demo, suggestionId),
     env.DB.prepare("INSERT INTO crew_project_members (project_id, member_id, role) VALUES (?, ?, 'lead')").bind(id, me.id),
   ]);
   return json({ id }, 201);
@@ -461,6 +472,8 @@ const DAYS_14 = () => new Date(Date.now() - 14 * 86_400_000).toISOString();
 type TeamProjectRow = {
   id: string; title: string; stage: string; kind: string; area: string; participation: string; status: string;
   lead_id: string | null; updated_at: string; members: number; activeMembers14d: number; lastPlayback: string | null;
+  suggestion_id: string | null; hill: string; host_name: string; safeguarding_lead_id: string | null; facilitators_checked: number;
+  roles: string | null; participants: number;
 };
 
 /** every project with what a lead or the team needs to spot one going quiet, plus records past their keep date */
@@ -469,6 +482,9 @@ export async function teamProjects(env: Env, demo: number) {
   const [{ results }, due] = await Promise.all([
     env.DB.prepare(
       `SELECT p.id, p.title, p.stage, p.kind, p.area, p.participation, p.status, p.lead_id, p.updated_at,
+         p.suggestion_id, p.hill, p.host_name, p.safeguarding_lead_id, p.facilitators_checked,
+         (SELECT GROUP_CONCAT(role) FROM crew_project_members WHERE project_id = p.id) AS roles,
+         (SELECT COUNT(*) FROM crew_participants WHERE project_id = p.id) AS participants,
          (SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) AS members,
          (SELECT COUNT(DISTINCT member_id) FROM (
             SELECT member_id FROM crew_items WHERE project_id = p.id AND created_at > ?1
@@ -484,13 +500,23 @@ export async function teamProjects(env: Env, demo: number) {
     ).bind(demo).all(),
   ]);
   const now = new Date();
-  const projects = results.map(({ lead_id, updated_at, ...p }) => ({
+  const projects = results.map(({ lead_id, updated_at, hill, host_name, safeguarding_lead_id, facilitators_checked, roles, participants, ...p }) => {
+    const suggestion = suggestionById(p.suggestion_id);
+    // for a project started from a suggestion: what it still has to add before meeting people
+    const stillToAdd = suggestion
+      ? stillNeeded({ project: { hill, host_name, safeguarding_lead_id, facilitators_checked }, roles: (roles ?? "").split(",").filter(Boolean), participants, suggestion })
+          .filter((n) => !n.done).map((n) => n.label)
+      : [];
+    return {
     ...p,
+    suggestion: suggestion ? { id: suggestion.id, title: suggestion.title, source: suggestion.source } : null,
+    stillToAdd,
     lastActivity: updated_at,
     stalled: p.status === "active" && stalled(updated_at, now),
     playbackDue: p.status === "active" && (!p.lastPlayback || stalled(p.lastPlayback, now)),
     leadMissing: !lead_id && (p.status === "active" || p.status === "paused"),
-  }));
+    };
+  });
   return { projects, dueForDeletion: due.results };
 }
 

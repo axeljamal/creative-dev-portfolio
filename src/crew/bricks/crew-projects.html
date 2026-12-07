@@ -15,7 +15,18 @@
         <p>${s.problem}</p>
         <p class="source">Source: <a :href="s.source.url" target="_blank" rel="noopener">${s.source.label}</a></p>
         <p class="stage-eg"><b>At ${this.stageLabel(s.stage)}:</b> ${s.example}</p>
-        <button class="ghost small" :if="state.member && state.member.isMaker" :value="s.id" @click="startFrom">Start this project</button>
+        <p><b>With:</b> ${s.whoFor}</p>
+        <details>
+          <summary>What it comes with, and what you'll add</summary>
+          <p>Starting it fills in the title, goal, problem, source, area and a level of say: ${s.participation}.</p>
+          <p><b>Local groups to approach:</b> ${s.partners.join('; ')}</p>
+          <p><b>You'll still add:</b></p>
+          <ul><li :for="n in s.toAdd">${n}</li></ul>
+        </details>
+        <p class="under-way" :if="s.running"><b>Under way:</b> <a :href="'#/projects/' + s.running.id">${s.running.title}</a>, ${s.running.members === 1 ? '1 person' : s.running.members + ' people'}</p>
+        <a class="btn small" :if="s.running" :href="'#/projects/' + s.running.id">See it and ask to join</a>
+        <button class="ghost small" :if="!s.running && state.member && state.member.isMaker" :value="s.id" @click="startFrom">Start this project</button>
+        <p class="quiet" :if="!s.running && state.member && !state.member.isMaker"><a href="#/me">Turn on “I make projects”</a> to start it.</p>
       </li>
     </ol>
   </section>
@@ -31,7 +42,7 @@
         <span class="tag gold">${this.stageLabel(p.stage)}</span>
         <span class="tag" :if="p.status !== 'active'">${p.status}</span>
         <span class="tag" :if="p.kind === 'game'">game</span>
-        <span class="tag" :if="p.is_demo">example</span>
+        <span class="tag" :if="p.is_demo">sample</span>
       </p>
       <h3><a :href="'#/projects/' + p.id">${p.title}</a></h3>
       <p :if="p.hill">${p.hill}</p>
@@ -48,6 +59,8 @@
     <form class="card" :if="state.starting" @submit="start">
       <h3>Start a project</h3>
       <p class="quiet">You'll lead it. Start from a problem people here have, not from a solution.</p>
+      <p class="from" :if="state.suggestionId">From a suggested project. Change anything you like before starting.</p>
+      <input type="hidden" name="suggestionId" :value="state.suggestionId">
       <label>Title
         <input type="text" name="title" maxlength="80" required placeholder="e.g. Getting to the seafront with a pushchair">
       </label>
@@ -96,17 +109,25 @@
   import { subscribe } from "../store.js";
   import { api, ago } from "../api.js";
   import { stageOf, STAGES } from "../project.js";
-  import { SUGGESTIONS } from "../logic/suggestions.ts";
+  import { SUGGESTIONS, stillNeeded } from "../logic/suggestions.ts";
 
-  const SUGGESTED = SUGGESTIONS.map((s) => ({ ...s, stageNo: STAGES.findIndex((st) => st.key === s.stage) + 1 }));
+  const blank = { hill: "x", host_name: "", safeguarding_lead_id: null, facilitators_checked: 0 };
+  /** suggestion cards, each with what a team still adds and the project under way, if someone started it */
+  const suggested = (projects) =>
+    SUGGESTIONS.map((s) => ({
+      ...s,
+      stageNo: STAGES.findIndex((st) => st.key === s.stage) + 1,
+      toAdd: stillNeeded({ project: blank, roles: ["lead"], participants: 0, suggestion: s }).filter((n) => !n.done).map((n) => n.label),
+      running: projects.find((p) => p.suggestion_id === s.id && (p.status === "active" || p.status === "paused")) ?? null,
+    }));
 
   export default class extends Lego {
-    state = { loaded: false, loading: true, member: null, projects: [], error: "", starting: false, busy: false, formError: "", participation: "consult", suggestions: SUGGESTED };
+    state = { loaded: false, loading: true, member: null, projects: [], error: "", starting: false, busy: false, formError: "", participation: "consult", suggestions: suggested([]), suggestionId: "" };
 
     connected() {
       this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
       api.projects.list()
-        .then(({ projects }) => this.render({ projects, loading: false }))
+        .then(({ projects }) => this.render({ projects, suggestions: suggested(projects), loading: false }))
         .catch((err) => this.render({ loading: false, error: err.message }));
     }
     disconnected() {
@@ -119,14 +140,14 @@
       return ago(iso);
     }
     openStart() {
-      this.render({ starting: true, formError: "" });
+      this.render({ starting: true, formError: "", suggestionId: "" });
       this.document.querySelector("input[name=title]")?.focus();
     }
     /** opens the start form filled in from a suggestion; the maker can change anything before starting */
     startFrom(event) {
       const s = SUGGESTIONS.find((x) => x.id === event.currentTarget.value);
       if (!s) return;
-      this.render({ starting: true, formError: "" });
+      this.render({ starting: true, formError: "", suggestionId: s.id, participation: s.participation });
       const set = (name, value) => { const el = this.document.querySelector(`[name=${name}]`); if (el) el.value = value; };
       set("title", s.title); set("hill", s.hill); set("challenge", s.challenge); set("area", s.area);
       const form = this.document.querySelector("form");
@@ -148,6 +169,8 @@
         location.hash = `#/projects/${id}`;
       } catch (err) {
         this.render({ busy: false, formError: err.message });
+        // someone started this suggestion meanwhile: show their project on the card
+        if (err.status === 409) api.projects.list().then(({ projects }) => this.render({ projects, suggestions: suggested(projects) })).catch(() => {});
       }
     }
   }
@@ -164,5 +187,11 @@
   .suggested h3 { margin: 0 0 4px; }
   .suggested h4 { font: 700 20px/1.2 var(--serif); margin: 0 0 4px; }
   .source { font-size: 14px; }
+  .under-way { background: #fff4c2; border-radius: 10px; padding: 8px 12px; }
+  .under-way a { margin-left: 6px; }
+  .from { font-weight: 600; }
+  details { margin: 0 0 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ul { margin: 0 0 8px; padding-left: 20px; }
   .stage-eg { background: var(--mist); border-radius: 10px; padding: 8px 12px; }
 </style>

@@ -42,6 +42,21 @@
       <button type="submit">Add</button>
     </form>
 
+    <form class="settings" :if="state.isLead" @submit="saveDetails">
+      <h4>Project details</h4>
+      <label>Goal <span class="hint">who will be able to do what, and how you'll know</span>
+        <textarea name="hill" maxlength="300" :value="state.p.hill || ''"></textarea>
+      </label>
+      <label>Local group you're working with <span class="hint">one that already works with these people</span>
+        <input type="text" name="hostName" maxlength="80" :value="state.p.host_name || ''">
+      </label>
+      <label>Their website <span class="hint">optional</span>
+        <input type="url" name="hostUrl" maxlength="300" placeholder="https://" :value="state.p.host_url || ''">
+      </label>
+      <p></p>
+      <button type="submit" class="ghost">Save details</button>
+    </form>
+
     <form class="settings" :if="state.isLead" @submit="saveSettings">
       <h4>Safeguarding</h4>
       <label>Safeguarding lead
@@ -128,6 +143,11 @@
     remove(event) {
       const id = event.currentTarget.value;
       this.act(() => api.projects.deleteParticipant(this.state.p.id, id), "Deleted.");
+    }
+    saveDetails(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.act(() => api.projects.update(this.state.p.id, { hill: f.get("hill"), hostName: f.get("hostName"), hostUrl: f.get("hostUrl") }), "Saved.");
     }
     saveSettings(event) {
       event.preventDefault();

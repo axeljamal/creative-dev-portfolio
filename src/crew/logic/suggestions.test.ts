@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SUGGESTIONS } from "./suggestions";
+import { stillNeeded, suggestionById, SUGGESTIONS } from "./suggestions";
 import { STAGES } from "./projects";
 import { checkProject } from "./validate";
 
@@ -23,5 +23,46 @@ describe("suggested projects", () => {
       expect(r.ok, s.id).toBe(true);
       expect(s.challenge).toContain(s.source.label);
     }
+  });
+});
+
+describe("what a suggested project brings with it", () => {
+  it("says who it is for, which local groups to approach, and a starting level of say", () => {
+    for (const s of SUGGESTIONS) {
+      expect(s.whoFor.length, s.id).toBeGreaterThan(10);
+      expect(s.partners.length, s.id).toBeGreaterThanOrEqual(2);
+      expect(checkProject({ title: s.title, participation: s.participation }).ok, s.id).toBe(true);
+    }
+    expect(suggestionById("room-to-grow")?.mayIncludeChildren).toBe(true);
+    expect(suggestionById("nope")).toBeUndefined();
+  });
+});
+
+describe("still needed", () => {
+  const base = { hill: "A goal", host_name: "", safeguarding_lead_id: null, facilitators_checked: 0 };
+  const s = suggestionById("room-to-grow")!;
+
+  it("lists what a new project still has to add, with how to add it", () => {
+    const list = stillNeeded({ project: base, roles: ["lead"], participants: 0, suggestion: s });
+    expect(list.filter((n) => !n.done).map((n) => n.key)).toEqual(["host", "team", "roles", "safeguarding", "consent"]);
+    expect(list.every((n) => n.label && n.how)).toBe(true);
+  });
+
+  it("ticks things off as the team adds them", () => {
+    const list = stillNeeded({
+      project: { ...base, host_name: "Family hub", safeguarding_lead_id: "m2", facilitators_checked: 1 },
+      roles: ["lead", "interviewer", "note-taker"],
+      participants: 1,
+      suggestion: s,
+    });
+    expect(list.every((n) => n.done)).toBe(true);
+  });
+
+  it("asks for a safeguarding lead only where children may take part, and leaves consent out for outsiders", () => {
+    const adults = suggestionById("not-on-my-own")!;
+    const keys = stillNeeded({ project: base, roles: ["lead"], participants: null, suggestion: adults }).map((n) => n.key);
+    expect(keys).not.toContain("safeguarding");
+    expect(keys).not.toContain("consent");
+    expect(keys).toContain("goal");
   });
 });

@@ -7,7 +7,7 @@
 
   <div :if="state.p">
     <header class="head">
-      <p class="example" :if="state.p.is_demo"><b>Example project.</b> The problem and its figures are real. The team, residents and notes are made up to show how a project runs.</p>
+      <p class="example" :if="state.p.is_demo"><b>Sample project.</b> The team, residents, notes and dates are samples, made up to show how a project runs.${state.sug ? ' The problem and its figures are real.' : ''}</p>
       <p class="meta">
         <span class="tag" :if="state.p.status !== 'active'">${state.p.status}</span>
         <span class="tag" :if="state.p.kind === 'game'">game</span>
@@ -18,6 +18,18 @@
       <p class="lead" :if="state.p.hill">${state.p.hill}</p>
       <p :if="state.p.challenge">${state.p.challenge}</p>
     </header>
+
+    <section class="card from-sug" :if="state.sug" aria-labelledby="sug-heading">
+      <h3 id="sug-heading">From a suggested project</h3>
+      <p><b>Who it's with:</b> ${state.sug.whoFor}</p>
+      <p><b>Where the figures come from:</b> <a :href="state.sug.source.url" target="_blank" rel="noopener">${state.sug.source.label}</a></p>
+      <p><b>Local groups to approach:</b> ${state.sug.partners.join('; ')}</p>
+      <h4>Still needed before you meet people</h4>
+      <p class="quiet" :if="state.needLeft === 0">Everything is in place.</p>
+      <ul class="hints">
+        <li :for="n in state.needed" :class="n.done ? 'ok' : ''"><span aria-hidden="true">${n.done ? '✓' : '○'}</span> ${n.label}<span class="sr">${n.done ? ' (done)' : ' (still needed)'}</span><span class="how" :if="!n.done"> ${n.how}</span></li>
+      </ul>
+    </section>
 
     <nav class="stages" aria-label="Stages">
       <button :for="s in state.stages" :class="s.cls" :value="s.key" :aria-current="s.now ? 'step' : null" :aria-pressed="s.key === state.tab ? 'true' : 'false'" @click="pickTab">
@@ -178,13 +190,14 @@
   import { subscribe } from "../store.js";
   import { api, ago } from "../api.js";
   import { STAGES, stageOf, DIAMOND, ROLE_LABELS, JOINABLE, subscribeProject, openProject, reloadProject, setProject, getProject } from "../project.js";
+  import { stillNeeded, suggestionById } from "../logic/suggestions.ts";
 
   const projectId = () => location.hash.replace(/^#\/?/, "").split(/[?]/)[0].split("/")[1] ?? "";
   const wantedRole = () => new URLSearchParams(location.hash.split("?")[1] ?? "").get("role") ?? "";
 
   export default class extends Lego {
     state = {
-      loaded: false, member: null, d: null, p: null, error: "", tab: "", stages: [], tabStage: STAGES[0], diamond: "", stageLabel: "",
+      loaded: false, member: null, d: null, p: null, sug: null, needed: [], needLeft: 0, error: "", tab: "", stages: [], tabStage: STAGES[0], diamond: "", stageLabel: "",
       isLead: false, open: true, joinable: JOINABLE, wantRole: "member", moveOptions: [],
       moving: false, moveError: "", teamError: "", joinError: "", pbError: "", pbNote: "", confirmRemove: "", confirmLeave: false, reporting: "",
     };
@@ -215,7 +228,12 @@
         cls: ["tab", s.key === tab ? "on" : "", i < at ? "past" : ""].join(" ").trim(),
       }));
       const tabStage = stageOf(tab);
+      const sug = suggestionById(p.suggestion_id) ?? null;
+      const needed = sug
+        ? stillNeeded({ project: p, roles: (d.members ?? []).map((m) => m.role), participants: d.role ? (d.participants ?? []).length : null, suggestion: sug })
+        : [];
       this.render({
+        sug, needed, needLeft: needed.filter((n) => !n.done).length,
         d, p, tab, stages, tabStage, error: "", diamond: DIAMOND[tabStage.diamond] ?? "", stageLabel: stageOf(p.stage).label,
         isLead: d.role === "lead", open: p.status === "active" || p.status === "paused",
         moveOptions: this.moveOptions(p),
@@ -349,6 +367,8 @@
 
 <style>
   .head { margin: 0 0 20px; }
+  .from-sug h4 { font: 700 18px/1.2 var(--serif); margin: 16px 0 6px; }
+  .from-sug .how { display: block; margin-left: 22px; font-size: 14px; color: var(--pearl-soft); }
   .example { background: #fff4c2; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
   .stage-head { margin: 8px 0 20px; }

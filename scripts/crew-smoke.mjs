@@ -232,6 +232,28 @@ const sections = {
     expect((await other.as("/me")).data.member.email !== email, "and it isn't put on their account");
   },
 
+  async suggested() {
+    // a made-up suggestion id isn't accepted
+    const lead = await join("Starter", { maker: true });
+    const bad = await lead.as("/projects", { method: "POST", body: { title: `Odd ${run}`, suggestionId: "not-a-suggestion" } });
+    expect(bad.status === 400, "an unknown suggestion is refused");
+    // the first maker starts a suggestion; the project remembers it
+    const pick = ["fresh-food", "safer-walk", "warm-winter", "good-neighbours"][Math.floor(Math.random() * 4)];
+    // earlier local runs may have started it already; then that project is the one under way
+    const running = (await lead.as("/projects")).data.projects.find((p) => p.suggestion_id === pick && ["active", "paused"].includes(p.status));
+    let firstId = running?.id;
+    if (!firstId) {
+      const first = await lead.as("/projects", { method: "POST", body: { title: `Suggested ${run}`, suggestionId: pick } });
+      const listed = (await lead.as("/projects")).data.projects.find((p) => p.id === first.data.id);
+      expect(first.status === 201 && listed?.suggestion_id === pick, "a project started from a suggestion is linked to it");
+      firstId = first.data.id;
+    }
+    // a second maker is pointed at it instead of starting a copy
+    const second = await join("Second", { maker: true });
+    const again = await second.as("/projects", { method: "POST", body: { title: `Copy ${run}`, suggestionId: pick } });
+    expect(again.status === 409 && again.data.projectId === firstId, "a second start points to the project under way");
+  },
+
   async "review-fixes"() {
     // sign-in links: opening one (as a mail scanner would) spends nothing; the button on the page does the work
     const m = await join("Scanned");

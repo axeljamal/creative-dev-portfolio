@@ -21,7 +21,7 @@
       <p class="meta">
         <b>${p.display_name}</b>
         <span class="tag gold" :if="p.role === 'creator'">creator</span>
-        <span class="tag" :if="p.is_demo">demo</span>
+        <span class="tag" :if="p.is_demo">sample</span>
         <span class="quiet">${this.when(p.created_at)}</span>
       </p>
       <p class="body" :if="p.type !== 'playback'">${p.body}</p>
