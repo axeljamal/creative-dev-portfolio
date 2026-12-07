@@ -34,7 +34,7 @@ export const CANVAS_TIPS = [
 ];
 
 export const CANVAS_LIMITS = { segment: 120, body: 300, perCanvas: 120 };
-export const TOOLS = ["vpc"] as const;
+export const TOOLS = ["vpc", "icm"] as const;
 
 const text = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
 

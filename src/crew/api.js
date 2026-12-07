@@ -36,6 +36,7 @@ export const api = {
   now: () => call("/now"),
   feedback: (waveId, body) => call(`/waves/${waveId}/feedback`, { method: "POST", body }),
   myWork: () => call("/me/work"),
+  icmEnabled: (projectId) => call(`/projects/${encodeURIComponent(projectId)}/icm?check=1`),
   canvas: {
     forTeam: (teamId) => call(`/canvases?team=${encodeURIComponent(teamId)}`),
     forProject: (projectId) => call(`/canvases?project=${encodeURIComponent(projectId)}`),

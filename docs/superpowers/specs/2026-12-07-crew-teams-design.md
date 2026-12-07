@@ -44,3 +44,17 @@ only the default stages.
 - A canvas with no project is private to the team. One on a project the team runs is seen and added to by everyone on
   that project; people not on it see nothing (the project page stays public).
 - Tests: `src/crew/logic/canvas.test.ts` (7) and the smoke section `canvas` (18 checks).
+
+## Team tools: ICM workspace export (brighter.ai)
+Asked for: "implement interpretable context methodology to Brighter AI"; chosen: export from The Crew.
+- ICM (Van Clief & McDermott, 2026, arXiv:2603.16021) runs AI agent work from folders: `CLAUDE.md` (where am I),
+  `CONTEXT.md` (where do I go), one numbered folder per stage with a `CONTEXT.md` contract (Inputs table
+  Source | File/Location | Section/Scope | Why; numbered Process; Outputs table Artifact | Location | Format), reference
+  files that stay fixed, and `output/` folders a person reviews before the next stage.
+- `GET /api/crew/projects/:id/icm` zips one project as that workspace (`src/crew/logic/icm.ts`, `zip.ts`): the brief
+  (problem and source), evidence with sources and data still needed, voice, the project's canvases, and
+  `stages/01-empathise … 06-implement`, each with the plan's steps for that stage and the team's notes from it.
+  Missing data is a `[To write: …]` placeholder saying what it is for. No names: notes go in without authors.
+- Only for projects run by a team with `icm` in `crew_teams.tools` (brighter.ai has `["vpc","icm"]`), and only for
+  people on the project or in the team; others get 404, and `?check=1` says `enabled: false`.
+- Tests: `icm.test.ts` (8), `zip.test.ts` (2, read back with `unzip`), smoke section `icm` (14).

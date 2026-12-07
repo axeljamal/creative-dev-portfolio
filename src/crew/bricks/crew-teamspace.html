@@ -44,7 +44,8 @@
       <h3>Projects the team runs</h3>
       <p class="purpose">The team lead leads each one, and the whole team is on it. They show on the public projects board.</p>
       <p class="quiet" :if="!state.d.projects.length">None yet. Take on a suggested project below, or start one of your own ideas.</p>
-      <ul class="facts"><li :for="p in state.d.projects"><a :href="'#/projects/' + p.id">${p.title}</a> <span class="quiet">· ${this.stage(p.stage)}${p.status === 'active' ? '' : ' · ' + p.status}</span></li></ul>
+      <ul class="facts"><li :for="p in state.d.projects"><a :href="'#/projects/' + p.id">${p.title}</a> <span class="quiet">· ${this.stage(p.stage)}${p.status === 'active' ? '' : ' · ' + p.status}</span> <a class="icm-link" :if="state.d.team.icm" :href="'/api/crew/projects/' + p.id + '/icm'" download>ICM workspace (.zip)</a></li></ul>
+      <p class="hint" :if="state.d.team.icm && state.d.projects.length">An ICM workspace is the project as folders an AI agent can work through one stage at a time, with the team reviewing each stage's output. See a project's page for how it works.</p>
     </section>
 
     <section class="card">
@@ -296,6 +297,7 @@
   .people li, .sugs li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
   .people li:first-child, .sugs li:first-child { border-top: 0; }
   .people .tag, .idea .tag { background: var(--accent2, var(--gold)); }
+  .icm-link { margin-left: 6px; font-size: 14px; }
   .posts li { padding: 10px 0; border-top: 1px solid var(--line); }
   .posts p { margin: 4px 0 0; white-space: pre-wrap; }
   .idea { padding: 12px 0; border-top: 2px solid var(--ink); }

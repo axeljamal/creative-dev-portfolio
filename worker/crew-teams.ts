@@ -229,7 +229,7 @@ async function teamView(env: Env, team: Team, role: string) {
     teamPosts(env, team.id),
   ]);
   return {
-    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name), canvas: hasTool(team.tools, "vpc") },
+    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name), canvas: hasTool(team.tools, "vpc"), icm: hasTool(team.tools, "icm") },
     role,
     members: members.results,
     invites: invites.results,

@@ -1,0 +1,63 @@
+<template>
+  <section class="card" :if="state.enabled">
+    <h3>ICM workspace</h3>
+    <p class="purpose">A tool the team running this project uses on top of the stages. It turns the project into folders an AI agent can work through one stage at a time, using only what that stage needs, with the team checking each stage's work before the next one starts.</p>
+    <p><a class="download" :href="state.href" download>Download the ICM workspace (.zip)</a></p>
+    <details class="tips">
+      <summary>What's in it, and how to use it</summary>
+      <ul>
+        <li><b>CLAUDE.md</b>: where you are and the rules: one stage at a time, never a figure without its source, no personal data, stop after each stage.</li>
+        <li><b>CONTEXT.md</b>: which stage the project is at, and where to start.</li>
+        <li><b>_config/</b>: the brief (problem and its source), the evidence and data still needed, and how the team writes. These stay fixed during a run.</li>
+        <li><b>stages/01-empathise … 06-implement</b>: each has a CONTEXT.md contract (what to read, the plan's steps, what to write), the team's notes from that stage, and an empty output/ folder.</li>
+        <li><b>shared/</b>: the Value Proposition Canvas for this project.</li>
+      </ul>
+      <ol>
+        <li>Unzip it and open the folder in Claude Code, or another agent that reads files.</li>
+        <li>Ask it to do the stage the project is at. It writes to that stage's output/ and stops.</li>
+        <li>Read and edit the output together. Record what you keep as notes on that stage here, then move on.</li>
+      </ol>
+      <p class="quiet">Made from this project's notes, plan and canvas as they are now. Names stay out; people stay as codes. Following <a href="https://arxiv.org/abs/2603.16021" rel="noopener" target="_blank">Van Clief and McDermott, Interpretable Context Methodology, 2026</a>.</p>
+    </details>
+  </section>
+</template>
+
+<script>
+  import { api } from "../api.js";
+
+  const projectId = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
+
+  export default class extends Lego {
+    state = { enabled: false, href: "" };
+
+    connected() {
+      this.onHash = () => this.load();
+      window.addEventListener("hashchange", this.onHash);
+      this.load();
+    }
+    disconnected() {
+      window.removeEventListener("hashchange", this.onHash);
+    }
+    async load() {
+      const id = projectId();
+      if (!id) return;
+      try {
+        const { enabled } = await api.icmEnabled(id);
+        this.render({ enabled, href: `/api/crew/projects/${encodeURIComponent(id)}/icm` });
+      } catch {
+        this.render({ enabled: false });
+      }
+    }
+  }
+</script>
+
+<style>
+  .download {
+    display: inline-block; padding: 10px 18px; border: var(--edge); border-radius: 12px; box-shadow: 0 4px 0 var(--ink);
+    background: var(--gold); color: var(--ink); font-weight: 700; text-decoration: none;
+  }
+  .download:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  .tips summary { cursor: pointer; font-weight: 700; }
+  .tips ul, .tips ol { padding-left: 20px; }
+  .tips li { margin: 4px 0; }
+</style>

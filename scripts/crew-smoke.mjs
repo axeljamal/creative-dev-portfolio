@@ -4,6 +4,9 @@
 // Every run makes new members with random names; they are real rows in the LOCAL database only.
 
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as joinPath } from "node:path";
 
 const BASE = process.env.CREW_BASE ?? "http://localhost:5288";
 const run = Math.random().toString(36).slice(2, 7);
@@ -433,6 +436,50 @@ const sections = {
     expect((await joiner.as(`/canvases/${cid}/items`, { method: "POST", body: { box: "jobs", body: "x" } })).status === 404, "but not to the team's own canvases");
     const plain = (await (await join("Plain lead", { maker: true })).as("/projects", { method: "POST", body: { title: `Plain ${run}` } })).data.id;
     expect((await lead.as("/canvases", { method: "POST", body: { teamId, projectId: plain, segment: "x" } })).status === 400, "only on projects this team runs");
+  },
+
+  async icm() {
+    // a project as an ICM workspace: a team tool, off unless the team has it switched on (brighter.ai does)
+    const lead = await join("ICM lead", { maker: true });
+    const teamId = (await lead.as("/teams", { method: "POST", body: { name: `ICM team ${run}` } })).data.id;
+    const idea = (await lead.as(`/teams/${teamId}/ideas`, {
+      method: "POST",
+      body: {
+        title: `ICM project ${run}`, problem: "Cafés lose 3 hours a week to rotas.", sourceLabel: "Our interviews, Dec 2026",
+        description: "Cut rota time.", plan: { empathise: "Talk to 6 café owners", define: "Write one point of view" },
+      },
+    })).data.id;
+    const pid = (await lead.as(`/teams/${teamId}/ideas/${idea}/start`, { method: "POST" })).data.projectId;
+    expect((await lead.as(`/projects/${pid}/icm?check=1`)).data.enabled === false, "a team without the tool has no ICM export");
+    expect((await lead.as(`/projects/${pid}/icm`, { raw: true })).status === 404, "and can't download one");
+    localSql(`UPDATE crew_teams SET tools = '["vpc","icm"]' WHERE id = '${teamId}'`);
+    expect((await lead.as(`/projects/${pid}/icm?check=1`)).data.enabled === true, "with the tool switched on, the project offers the export");
+
+    const note = await lead.as(`/projects/${pid}/items`, {
+      method: "POST", body: { kind: "evidence", body: `Owner A: Sunday nights go on the rota ${run}`, data: { quadrant: "says", source: "interview" } },
+    });
+    expect(note.status === 201, "the team records a note");
+    const res = await lead.as(`/projects/${pid}/icm`, { raw: true });
+    expect(res.status === 200 && res.headers.get("content-type") === "application/zip", "the download is a zip");
+    expect(/attachment; filename="[\w.-]+\.zip"/.test(res.headers.get("content-disposition") ?? ""), "with a file name");
+    const dir = mkdtempSync(joinPath(tmpdir(), "crew-icm-"));
+    const file = joinPath(dir, "w.zip");
+    writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    const list = execFileSync("unzip", ["-Z1", file]).toString();
+    expect(/\/CLAUDE\.md\n/.test(list) && /\/CONTEXT\.md\n/.test(list), "it has CLAUDE.md and CONTEXT.md at the top");
+    expect(["01-empathise", "02-define", "03-ideate", "04-prototype", "05-test", "06-implement"].every((st) => list.includes(`stages/${st}/CONTEXT.md`)), "and a numbered folder with a contract for each stage");
+    execFileSync("unzip", ["-q", file, "-d", dir]);
+    const root = joinPath(dir, list.split("\n")[0].split("/")[0]);
+    const read = (f) => readFileSync(joinPath(root, f), "utf8");
+    expect(read("stages/01-empathise/references/crew-notes.md").includes(`Sunday nights go on the rota ${run}`), "the team's notes are filed under their stage");
+    expect(read("stages/01-empathise/CONTEXT.md").includes("Talk to 6 café owners"), "each stage carries the team's plan for it");
+    expect(read("_config/brief.md").includes("Our interviews, Dec 2026"), "the brief carries the problem and its source");
+    const all = list.split("\n").filter((f) => f && !f.endsWith("/")).map((f) => readFileSync(joinPath(dir, f), "utf8")).join("\n");
+    expect(!all.includes(lead.member.displayName), "nobody's name is in it");
+
+    const outsider = await join("ICM outsider");
+    expect((await outsider.as(`/projects/${pid}/icm`, { raw: true })).status === 404, "someone not on the project can't download it");
+    expect((await outsider.as(`/projects/${pid}/icm?check=1`)).data.enabled === false, "or see that it exists");
   },
 
   async "review-fixes"() {
