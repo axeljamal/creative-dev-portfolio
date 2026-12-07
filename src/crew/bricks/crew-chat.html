@@ -1,0 +1,135 @@
+<template>
+  <section class="card chat" :if="state.enabled">
+    <h3>Team chat</h3>
+    <p class="purpose">For the team only. New messages show up by themselves while this page is open. Enter sends; Shift+Enter starts a new line.</p>
+    <ol class="log" aria-live="polite" aria-label="Team chat messages">
+      <li class="empty" :if="!state.messages.length">No messages yet. Say hello to the team.</li>
+      <li :for="m in state.messages" :class="m.mine ? 'msg mine' : 'msg'">
+        <span class="who">${m.mine ? 'You' : m.name} · <time :datetime="m.created_at">${m.when}</time></span>
+        <p>${m.body}</p>
+        <button class="ghost small del" type="button" :if="m.mine" :value="m.id" :aria-label="'Delete your message: ' + m.body" @click="remove">×</button>
+      </li>
+    </ol>
+    <form class="send" @submit="send">
+      <label class="field"><span class="sr">Message the team</span>
+        <textarea name="body" rows="2" maxlength="1000" required placeholder="Message the team" @keydown="enter"></textarea>
+      </label>
+      <button type="submit" :disabled="state.busy">Send</button>
+    </form>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+  </section>
+</template>
+
+<script>
+  import { api, ago } from "../api.js";
+  import { CHAT_LIMITS } from "../logic/teams.ts";
+
+  const teamId = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
+  const shape = (m) => ({ ...m, when: ago(m.created_at) });
+
+  export default class extends Lego {
+    state = { enabled: false, messages: [], busy: false, error: "" };
+
+    connected() {
+      this.onHash = () => this.load();
+      this.onVisible = () => { if (!document.hidden) this.poll(); };
+      window.addEventListener("hashchange", this.onHash);
+      document.addEventListener("visibilitychange", this.onVisible);
+      this.timer = setInterval(() => { if (!document.hidden) this.poll(); }, CHAT_LIMITS.pollMs);
+      this.load();
+    }
+    disconnected() {
+      clearInterval(this.timer);
+      window.removeEventListener("hashchange", this.onHash);
+      document.removeEventListener("visibilitychange", this.onVisible);
+    }
+
+    async load() {
+      const id = teamId();
+      if (!id) return;
+      this.team = id;
+      try {
+        const d = await api.teams.chat(id);
+        this.render({ enabled: d.enabled, messages: (d.messages ?? []).map(shape), error: "" });
+        this.toEnd();
+      } catch {
+        this.render({ enabled: false });
+      }
+    }
+
+    async poll() {
+      if (!this.state.enabled || this.polling) return;
+      this.polling = true;
+      try {
+        const last = this.state.messages.at(-1)?.created_at;
+        const d = await api.teams.chat(this.team, last);
+        const known = new Set(this.state.messages.map((m) => m.id));
+        const fresh = (d.messages ?? []).filter((m) => !known.has(m.id)).map(shape);
+        // refresh the "2 min ago" labels too
+        this.render({ messages: [...this.state.messages.map(shape), ...fresh] });
+        if (fresh.length) this.toEnd();
+      } catch { /* try again on the next tick */ }
+      this.polling = false;
+    }
+
+    enter(event) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        event.target.form.requestSubmit();
+      }
+    }
+
+    async send(event) {
+      event.preventDefault();
+      const form = event.target, body = new FormData(form).get("body");
+      this.render({ busy: true, error: "" });
+      try {
+        const { message } = await api.teams.say(this.team, body);
+        if (!this.state.messages.some((m) => m.id === message.id)) this.render({ messages: [...this.state.messages, shape(message)] });
+        form.reset();
+        this.toEnd();
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+      this.render({ busy: false });
+      form.querySelector("textarea")?.focus();
+    }
+
+    async remove(event) {
+      const mid = event.currentTarget.value;
+      try {
+        await api.teams.unsay(this.team, mid);
+        this.render({ messages: this.state.messages.filter((m) => m.id !== mid), error: "" });
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+
+    toEnd() {
+      requestAnimationFrame(() => {
+        const log = this.document?.querySelector(".log");
+        if (log) log.scrollTop = log.scrollHeight;
+      });
+    }
+  }
+</script>
+
+<style>
+  .log {
+    list-style: none; margin: 0 0 12px; padding: 12px; max-height: 420px; overflow-y: auto;
+    border: var(--edge); border-radius: 14px; background: var(--glass, #fff);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .empty { color: var(--muted, inherit); }
+  .msg { position: relative; max-width: 80%; align-self: flex-start; padding: 8px 12px; border: 2px solid var(--ink); border-radius: 12px 12px 12px 2px; background: var(--paper, #fff); }
+  .msg.mine { align-self: flex-end; border-radius: 12px 12px 2px 12px; background: var(--accent2, var(--gold)); }
+  .msg.mine .who { padding-right: 34px; }
+  .who { display: block; font-family: var(--mono); font-size: 12px; font-weight: 700; }
+  .msg p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .del { position: absolute; top: 2px; right: 4px; padding: 0 6px; min-height: 0; }
+  .send { display: flex; gap: 8px; align-items: flex-end; }
+  .send .field { flex: 1; margin: 0; }
+  .send textarea { width: 100%; resize: vertical; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 560px) { .msg { max-width: 92%; } }
+</style>

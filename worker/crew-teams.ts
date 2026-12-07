@@ -9,7 +9,7 @@ import { checkPost } from "../src/crew/logic/validate";
 import { suggestionById } from "../src/crew/logic/suggestions";
 import { hasTool } from "../src/crew/logic/canvas";
 import {
-  canStartIdea, checkIdea, checkInvite, checkTeam, ideaStillNeeded, inviteExpiry, MAX_INVITES_PER_DAY, readPlan, teamTitle,
+  canStartIdea, CHAT_LIMITS, checkIdea, checkInvite, checkMessage, checkTeam, ideaStillNeeded, inviteExpiry, MAX_INVITES_PER_DAY, readPlan, teamTitle,
 } from "../src/crew/logic/teams";
 
 const json = (data: unknown, status = 200, headers?: HeadersInit) => Response.json(data, { status, headers });
@@ -86,6 +86,42 @@ export async function handleTeams(request: Request, env: MailEnv, path: string, 
     if (!post.ok) return json({ error: post.error }, 400);
     await env.DB.prepare("INSERT INTO crew_posts (id, member_id, body, team_id, is_demo) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), me.id, post.value, teamId, me.is_demo).run();
     return json({ posts: await teamPosts(env, teamId) }, 201);
+  }
+
+  // the team chat (a team tool): GET reads the latest messages, or only those after ?after=<created_at>
+  if (rest === "/chat" || rest.startsWith("/chat/")) {
+    const on = hasTool(team.tools, "chat");
+    if (rest === "/chat" && method === "GET") {
+      if (!on) return json({ enabled: false });
+      const after = new URL(request.url).searchParams.get("after");
+      const rows = after
+        ? await env.DB.prepare(
+            `SELECT c.id, c.body, c.created_at, c.member_id, m.display_name AS name FROM crew_team_messages c JOIN crew_members m ON m.id = c.member_id
+             WHERE c.team_id = ? AND c.created_at > ? ORDER BY c.created_at LIMIT ?`,
+          ).bind(teamId, after, CHAT_LIMITS.page).all<ChatRow>()
+        : await env.DB.prepare(
+            `SELECT * FROM (SELECT c.id, c.body, c.created_at, c.member_id, m.display_name AS name FROM crew_team_messages c
+             JOIN crew_members m ON m.id = c.member_id WHERE c.team_id = ? ORDER BY c.created_at DESC LIMIT ?) ORDER BY created_at`,
+          ).bind(teamId, CHAT_LIMITS.page).all<ChatRow>();
+      return json({ enabled: true, messages: rows.results.map((r) => chatOut(r, me.id)) });
+    }
+    if (!on) return json({ error: "This team hasn't switched the chat on." }, 403);
+    if (rest === "/chat" && method === "POST") {
+      const checked = checkMessage(await body(request));
+      if (!checked.ok) return json({ error: checked.error }, 400);
+      const row: ChatRow = { id: crypto.randomUUID(), body: checked.value, created_at: now(), member_id: me.id, name: me.display_name };
+      await env.DB.prepare("INSERT INTO crew_team_messages (id, team_id, member_id, body, created_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(row.id, teamId, me.id, row.body, row.created_at).run();
+      return json({ message: chatOut(row, me.id) }, 201);
+    }
+    const mid = rest.match(/^\/chat\/([\w-]+)$/)?.[1];
+    if (mid && method === "DELETE") {
+      const msg = await env.DB.prepare("SELECT member_id FROM crew_team_messages WHERE id = ? AND team_id = ?").bind(mid, teamId).first<{ member_id: string }>();
+      if (!msg) return json({ error: "That message isn't here." }, 404);
+      if (msg.member_id !== me.id && role !== "lead") return json({ error: "You can delete your own messages. The team lead can delete any." }, 403);
+      await env.DB.prepare("DELETE FROM crew_team_messages WHERE id = ?").bind(mid).run();
+      return json({ ok: true });
+    }
   }
 
   if (rest === "/invites" && method === "POST") {
@@ -202,6 +238,9 @@ export async function handleTeams(request: Request, env: MailEnv, path: string, 
   return json({ error: "Not found" }, 404);
 }
 
+type ChatRow = { id: string; body: string; created_at: string; member_id: string; name: string };
+const chatOut = (r: ChatRow, meId: string) => ({ id: r.id, body: r.body, created_at: r.created_at, name: r.name, mine: r.member_id === meId });
+
 /** starting or taking on a project: the team lead, who (like every project lead) makes projects */
 function leadCheck(role: string, me: Member) {
   if (role !== "lead") return json({ error: "Only the team lead can do that." }, 403);
@@ -236,7 +275,7 @@ async function teamView(env: Env, team: Team, role: string) {
     teamPosts(env, team.id),
   ]);
   return {
-    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name), canvas: hasTool(team.tools, "vpc"), icm: hasTool(team.tools, "icm") },
+    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name), canvas: hasTool(team.tools, "vpc"), icm: hasTool(team.tools, "icm"), chat: hasTool(team.tools, "chat") },
     role,
     members: members.results,
     invites: invites.results,

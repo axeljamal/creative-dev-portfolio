@@ -61,6 +61,8 @@
       <p class="error" role="alert" :if="state.takeError">${state.takeError}</p>
     </section>
 
+    <crew-chat :if="state.d.team.chat"></crew-chat>
+
     <crew-canvas :if="state.d.team.canvas"></crew-canvas>
 
     <section class="card">

@@ -33,6 +33,16 @@ export function checkInvite(body: Record<string, unknown> | null): Result<string
   return { ok: true, value: email };
 }
 
+/** the team chat: private to the team, a few seconds behind live */
+export const CHAT_LIMITS = { body: 1000, page: 100, pollMs: 4000 };
+
+export function checkMessage(body: Record<string, unknown> | null): Result<string> {
+  const value = longText(body?.body);
+  if (!value) return { ok: false, error: "Write a message first." };
+  if (value.length > CHAT_LIMITS.body) return tooLong("message", CHAT_LIMITS.body);
+  return { ok: true, value };
+}
+
 /** what to write at each stage of a team's own idea: shown as the placeholder until the team fills it in */
 export const IDEA_PROMPTS: Record<StageKey, string> = {
   empathise: "Who will you listen to, where, and how many people? What will you ask them?",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STAGE_KEYS } from "./projects";
-import { canStartIdea, checkIdea, checkInvite, checkTeam, IDEA_PROMPTS, ideaStillNeeded, INVITE_DAYS, inviteExpiry, teamTitle } from "./teams";
+import { canStartIdea, CHAT_LIMITS, checkIdea, checkInvite, checkMessage, checkTeam, IDEA_PROMPTS, ideaStillNeeded, INVITE_DAYS, inviteExpiry, teamTitle } from "./teams";
+import { hasTool } from "./canvas";
 
 describe("teams", () => {
   it("names a team's crew the way the deck shows it", () => {
@@ -63,5 +64,22 @@ describe("team project ideas", () => {
     expect(canStartIdea(ready)).toBe(true);
     // the plan can grow as the team goes; it shows as still needed, not as a blocker
     expect(ideaStillNeeded(ready).find((n) => n.key === "plan")?.done).toBe(false);
+  });
+});
+
+describe("team chat", () => {
+  it("is a team tool, switched on per team", () => {
+    expect(hasTool('["vpc","icm","chat"]', "chat")).toBe(true);
+    expect(hasTool('["vpc"]', "chat")).toBe(false);
+  });
+
+  it("keeps a message's line breaks but trims it", () => {
+    expect(checkMessage({ body: "  Morning all\nStand-up at 10?  " })).toEqual({ ok: true, value: "Morning all\nStand-up at 10?" });
+    expect(checkMessage({ body: "a\n\n\n\nb" })).toEqual({ ok: true, value: "a\n\nb" });
+  });
+
+  it("refuses an empty or overlong message", () => {
+    expect(checkMessage({ body: "   " }).ok).toBe(false);
+    expect(checkMessage({ body: "x".repeat(CHAT_LIMITS.body + 1) }).ok).toBe(false);
   });
 });

@@ -58,3 +58,12 @@ Asked for: "implement interpretable context methodology to Brighter AI"; chosen:
 - Only for projects run by a team with `icm` in `crew_teams.tools` (brighter.ai has `["vpc","icm"]`), and only for
   people on the project or in the team; others get 404, and `?check=1` says `enabled: false`.
 - Tests: `icm.test.ts` (8), `zip.test.ts` (2, read back with `unzip`), smoke section `icm` (14).
+
+## Team chat (brighter.ai, added 2026-12-07)
+
+Asked for as "add team members group chat for Brighter AI". A team tool like the canvas and the ICM export: "chat" in
+`crew_teams.tools`, switched on for brighter.ai only (scripts/crew-sql/brighter-ai.sql). Messages live in
+`crew_team_messages` (migration 0011), are private to the team (404 to anyone outside it) and never reach the crew's deck.
+The page asks for anything newer every 4 seconds while it is open and visible (`CHAT_LIMITS.pollMs`), not a live socket:
+for a small team that is simpler and needs nothing beyond the Worker and D1. The latest 100 messages load, oldest first;
+members delete their own, the team lead any (API). Enter sends, Shift+Enter starts a new line.

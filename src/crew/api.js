@@ -58,6 +58,9 @@ export const api = {
     deleteIdea: (id, iid) => call(`/teams/${id}/ideas/${iid}`, { method: "DELETE" }),
     startIdea: (id, iid) => call(`/teams/${id}/ideas/${iid}/start`, { method: "POST" }),
     take: (id, suggestionId) => call(`/teams/${id}/take`, { method: "POST", body: { suggestionId } }),
+    chat: (id, after) => call(`/teams/${id}/chat${after ? `?after=${encodeURIComponent(after)}` : ""}`),
+    say: (id, body) => call(`/teams/${id}/chat`, { method: "POST", body: { body } }),
+    unsay: (id, mid) => call(`/teams/${id}/chat/${mid}`, { method: "DELETE" }),
   },
   projects: {
     list: () => call("/projects"),
