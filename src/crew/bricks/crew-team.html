@@ -2,6 +2,7 @@
   <div class="page">
   <p class="kicker">Team view</p>
   <h2>How the crew is doing</h2>
+  <p class="purpose">For the people making the game: whether the crew is growing and coming back, what players say about each build, and anything reported. Every number here is from real members.</p>
 
   <form class="card" :if="state.locked" @submit="unlock">
     <p>The team view is for the people making the game.</p>
@@ -15,6 +16,7 @@
 
     <section :if="state.health">
       <h3>Health</h3>
+      <p class="purpose" :if="!state.health.members">No members yet. These fill in as people join: who signs up, who finishes the welcome quests, who comes back, and how much feedback each tester gives.</p>
       <div class="tiles">
         <div class="tile"><span class="n">${state.health.members}</span><span>members<br><small>${state.health.joinedThisWeek} joined this week</small></span></div>
         <div class="tile"><span class="n">${this.pct(state.health.activationRate)}</span><span>activated<br><small>finished every welcome quest</small></span></div>
@@ -23,7 +25,7 @@
         <div class="tile"><span class="n">${state.health.openReports}</span><span>open reports<br><small>${state.health.reportsPer100 ?? '–'} per 100 members</small></span></div>
       </div>
       <h3>Where they hang out</h3>
-      <p class="quiet" :if="!state.places.length">No answers yet.</p>
+      <p class="quiet" :if="!state.places.length">No answers yet. Players say where they hang out when they join, so the team knows where to post news of a build.</p>
       <ul class="bars">
         <li :for="pl in state.places"><span class="label">${pl.name}</span><span class="track"><span class="fill" :style="'width:' + pl.width + '%'"></span></span><span class="count">${pl.count}</span></li>
       </ul>
@@ -31,7 +33,8 @@
 
     <section>
       <h3>Playtest waves</h3>
-      <p class="quiet" :if="!state.waves.length">No waves yet.</p>
+      <p class="purpose">A wave is one build for players to try, with one question you want answered. Players see the open wave on Playtest; their answers come back here as a one-page brief.</p>
+      <p class="quiet" :if="!state.waves.length">No waves yet. Open the first one below.</p>
       <div class="waves">
         <button :for="w in state.waves" :class="w.id === state.wave ? 'small' : 'ghost small'" :value="w.id" @click="pickWave">${w.build}: ${w.title} (${w.responses})</button>
       </div>
@@ -54,12 +57,32 @@
             <blockquote :for="qt in k.quotes">“${qt}”</blockquote></li>
         </ul>
         <p class="quiet">${state.byModel} of ${state.brief.responses} tagged by the model, the rest by keyword.
-          <button class="ghost small" :if="!state.demo && state.brief.responses" @click="retag" :disabled="state.busy">${state.busy ? 'Tagging…' : 'Tag with the model'}</button></p>
+          <button class="ghost small" :if="state.brief.responses" @click="retag" :disabled="state.busy">${state.busy ? 'Tagging…' : 'Tag with the model'}</button></p>
       </article>
     </section>
 
+    <form class="card" @submit="openWave">
+      <h3>Open a playtest wave</h3>
+      <p class="quiet">Opening one closes the wave that's open now, so players only ever see one build.</p>
+      <label>Build <span class="hint">the version players will try, e.g. Pinisi Yard 0.2</span>
+        <input type="text" name="build" maxlength="40" required>
+      </label>
+      <label>Title <span class="hint">a few words players will recognise, e.g. Sails and paint</span>
+        <input type="text" name="title" maxlength="80" required>
+      </label>
+      <label>What you want to know <span class="hint">what players should try, and the one thing you need to learn from them</span>
+        <textarea name="ask" maxlength="400" required></textarea>
+      </label>
+      <label>Link to play it <span class="hint">a page on this site, starting with /, e.g. /yard/</span>
+        <input type="text" name="playUrl" maxlength="300" required pattern="/.*">
+      </label>
+      <p class="ok" role="status" :if="state.waveNote">${state.waveNote}</p>
+      <button type="submit" :disabled="state.busy">Open the wave</button>
+    </form>
+
     <section>
       <h3>Report queue</h3>
+      <p class="purpose">Posts, feedback, notes and playbacks that members reported as unkind, spam or unsafe. Decide each one: keep it, hide it, or hide it and remove the author.</p>
       <p class="quiet" :if="!state.reports.length">Nothing to look at. Calm seas.</p>
       <article class="card" :for="r in state.reports">
         <p class="meta"><span class="tag">${r.reason}</span> <span class="tag gold" :if="r.reports > 1">${r.reports} reports</span> <span class="quiet">${r.target_type} by <b>${r.author ?? 'someone who left'}</b> · ${this.when(r.created_at)}</span></p>
@@ -82,7 +105,7 @@
   const NAMES = { discord: "Discord", reddit: "Reddit", tiktok: "TikTok", youtube: "YouTube", twitch: "Twitch", other: "Elsewhere" };
 
   export default class extends Lego {
-    state = { locked: false, demo: false, error: "", health: null, places: [], waves: [], wave: "", brief: null, byModel: 0, reports: [], busy: false };
+    state = { locked: false, error: "", health: null, places: [], waves: [], wave: "", brief: null, byModel: 0, reports: [], busy: false, waveNote: "" };
 
     connected() {
       this.refresh();
@@ -94,9 +117,8 @@
       return ago(iso);
     }
     async refresh() {
-      const demo = this.state.demo;
       try {
-        const [{ health, hangouts }, { waves }, { reports }] = await Promise.all([api.team.health(demo), api.team.waves(demo), api.team.reports(demo)]);
+        const [{ health, hangouts }, { waves }, { reports }] = await Promise.all([api.team.health(), api.team.waves(), api.team.reports()]);
         const most = Math.max(1, ...Object.values(hangouts));
         const places = Object.entries(hangouts).sort((a, b) => b[1] - a[1]).map(([k, count]) => ({ name: NAMES[k] ?? k, count, width: Math.round((count / most) * 100) }));
         const wave = waves.some((w) => w.id === this.state.wave) ? this.state.wave : waves[0]?.id ?? "";
@@ -118,9 +140,20 @@
       setTeamToken(String(new FormData(event.target).get("token") ?? "").trim());
       this.refresh();
     }
-    toggleDemo(event) {
-      this.render({ demo: event.currentTarget.checked, wave: "" });
-      this.refresh();
+    async openWave(event) {
+      event.preventDefault();
+      const form = event.target;
+      const f = new FormData(form);
+      this.render({ busy: true, error: "", waveNote: "" });
+      try {
+        await api.team.openWave({ build: f.get("build"), title: f.get("title"), ask: f.get("ask"), playUrl: f.get("playUrl") });
+        form.reset();
+        this.render({ wave: "", waveNote: "Wave open. Players see it on Playtest now." });
+        await this.refresh();
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+      this.render({ busy: false });
     }
     pickWave(event) {
       const id = event.currentTarget.value;

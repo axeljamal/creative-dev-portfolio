@@ -8,15 +8,15 @@
     <form class="card" @submit="save">
       <h3>What you do here</h3>
       <div class="checks">
-        <label><input type="checkbox" name="player" :checked="state.member && state.member.isPlayer"> I play the game</label>
-        <label><input type="checkbox" name="maker" :checked="state.member && state.member.isMaker"> I make projects</label>
+        <label><input type="checkbox" name="player" :checked="state.member && state.member.isPlayer"> I play the game <span class="hint">you'll be asked to try each new build</span></label>
+        <label><input type="checkbox" name="maker" :checked="state.member && state.member.isMaker"> I make projects <span class="hint">you can join and lead Brighton and Hove projects</span></label>
       </div>
       <p></p>
-      <label>What do you work with? <span class="hint">skills and tools</span>
-        <input type="text" name="skills" maxlength="200" :value="state.member ? state.member.skills : ''">
+      <label>What do you work with? <span class="hint">project leads see this when you ask to join</span>
+        <input type="text" name="skills" maxlength="200" placeholder="e.g. React, user interviews, Figma" :value="state.member ? state.member.skills : ''">
       </label>
-      <label>What would you like to work on?
-        <input type="text" name="wants" maxlength="200" :value="state.member ? state.member.wants : ''">
+      <label>What would you like to work on? <span class="hint">leads see this too, so they know what you hope to do</span>
+        <input type="text" name="wants" maxlength="200" placeholder="e.g. something for older neighbours in Hove" :value="state.member ? state.member.wants : ''">
       </label>
       <p class="error" role="alert" :if="state.error">${state.error}</p>
       <p class="ok" role="status" :if="state.note">${state.note}</p>

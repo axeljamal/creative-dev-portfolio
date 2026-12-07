@@ -200,7 +200,7 @@ async function getProject(env: Env, project: Project, me: Member, role: Role | n
   };
   if (role === "lead") {
     out.requests = (await env.DB.prepare(
-      `SELECT r.id, r.member_id, r.role, r.note, r.created_at, ${NAME} AS name, m.skills FROM crew_join_requests r
+      `SELECT r.id, r.member_id, r.role, r.note, r.created_at, ${NAME} AS name, m.skills, m.wants FROM crew_join_requests r
        LEFT JOIN crew_members m ON m.id = r.member_id WHERE r.project_id = ? AND r.status = 'pending' ORDER BY r.created_at`,
     ).bind(project.id).all()).results;
   }

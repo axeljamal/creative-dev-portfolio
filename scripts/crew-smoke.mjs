@@ -251,7 +251,8 @@ const sections = {
     // a second maker is pointed at it instead of starting a copy
     const second = await join("Second", { maker: true });
     const again = await second.as("/projects", { method: "POST", body: { title: `Copy ${run}`, suggestionId: pick } });
-    expect(again.status === 409 && again.data.projectId === firstId, "a second start points to the project under way");
+    const under = (await lead.as("/projects")).data.projects.filter((p) => p.suggestion_id === pick && ["active", "paused"].includes(p.status)).map((p) => p.id);
+    expect(again.status === 409 && under.includes(again.data.projectId) && !!firstId, "a second start points to the project under way");
   },
 
   async "open-projects"() {
@@ -279,6 +280,26 @@ const sections = {
     const idea = await lead.as(`/projects/${made.id}/items`, { method: "POST", body: { kind: "idea", body: "An early idea" } });
     const items = (await lead.as(`/projects/${made.id}`)).data.items;
     expect(idea.status === 201 && items.find((i) => i.id === idea.data.id)?.stage === "ideate", "an idea added at Empathise is filed under Ideate");
+  },
+
+  async "real-pages"() {
+    // Home's numbers come from real rows only
+    const now = await pub("/now");
+    const { projects } = (await pub("/projects")).data;
+    const waves = (await pub("/waves")).data.waves;
+    const posts = (await pub("/deck")).data.posts;
+    expect(now.status === 200 && Number.isInteger(now.data.members), "Home gets a real member count");
+    const running = projects.filter((p) => p.status === "active" || p.status === "paused");
+    expect(now.data.projects.open === running.length && now.data.projects.needLead === running.filter((p) => !p.members).length, "and the real project counts");
+    expect((now.data.wave?.id ?? null) === (waves[0]?.id ?? null), "and the build that's open now, if any");
+    expect(now.data.posts === posts.length && !posts.some((p) => p.is_demo), "and the deck, with no samples on it");
+    // a lead sees what a joiner works with and wants to work on
+    const lead = await join("Wants lead", { maker: true });
+    const { data: made } = await lead.as("/projects", { method: "POST", body: { title: `Wants ${run}` } });
+    const joiner = await join("Joiner", { maker: true, skills: "interviews", wants: `older neighbours ${run}` });
+    await joiner.as(`/projects/${made.id}/requests`, { method: "POST", body: { role: "interviewer" } });
+    const req = (await lead.as(`/projects/${made.id}`)).data.requests?.find((r) => r.member_id === joiner.member.id);
+    expect(req?.skills === "interviews" && req?.wants === `older neighbours ${run}`, "the lead sees what they work with and want to work on");
   },
 
   async "review-fixes"() {

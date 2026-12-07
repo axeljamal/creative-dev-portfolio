@@ -35,7 +35,12 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, 
   outline: 3px solid var(--blue); outline-offset: 2px;
 }
 label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; margin: 0 0 16px; }
-label .hint { font-weight: 400; color: var(--pearl-soft); }
+label .hint, legend .hint, .hint { font-weight: 400; font-size: 14px; color: var(--pearl-soft); }
+.facts { padding-left: 20px; margin: 0; }
+.facts li { margin: 0 0 6px; }
+.starters ul { list-style: none; padding: 0; margin: 0; }
+.starters li { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.purpose { color: var(--pearl-soft); font-size: 15px; max-width: 70ch; }
 input[type="text"], input[type="email"], input[type="url"], input[type="date"], input[type="number"], textarea, select {
   width: 100%; padding: 11px 13px; border-radius: 10px;
   border: 2px solid var(--ink); background: #fff; color: var(--pearl);

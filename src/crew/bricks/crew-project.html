@@ -95,6 +95,7 @@
             <input type="hidden" name="rid" :value="r.id">
             <p><b>${r.name}</b> would like to be ${this.roleLabel(r.role)}.</p>
             <p class="quiet" :if="r.skills">Works with: ${r.skills}</p>
+            <p class="quiet" :if="r.wants">Would like to work on: ${r.wants}</p>
             <p :if="r.note">“${r.note}”</p>
             <label>Role
               <select name="role">

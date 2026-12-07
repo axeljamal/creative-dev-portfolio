@@ -33,6 +33,7 @@ export const api = {
   post: (body) => call("/deck", { method: "POST", body: { body } }),
   report: (targetType, targetId, reason) => call("/report", { method: "POST", body: { targetType, targetId, reason } }),
   waves: () => call("/waves"),
+  now: () => call("/now"),
   feedback: (waveId, body) => call(`/waves/${waveId}/feedback`, { method: "POST", body }),
   myWork: () => call("/me/work"),
   projects: {
@@ -59,6 +60,7 @@ export const api = {
   team: {
     health: (demo) => call(`/team/health${demo ? "?demo=1" : ""}`, { team: true }),
     waves: (demo) => call(`/team/waves${demo ? "?demo=1" : ""}`, { team: true }),
+    openWave: (body) => call("/team/waves", { method: "POST", body, team: true }),
     wave: (id) => call(`/team/waves/${id}`, { team: true }),
     retag: (id) => call(`/team/waves/${id}/retag`, { method: "POST", team: true }),
     reports: (demo) => call(`/team/reports${demo ? "?demo=1" : ""}`, { team: true }),

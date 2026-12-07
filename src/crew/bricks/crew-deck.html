@@ -2,11 +2,17 @@
   <div class="page">
   <p class="kicker">The deck</p>
   <h2>Say hello to the crew</h2>
-  <p class="lead">Short posts from the founding crew: boats you're building, ideas for challenges, things you'd love to see.</p>
+  <p class="lead">Short posts from the crew, and playbacks from projects as they move from stage to stage.</p>
+  <div class="card starters" :if="state.member">
+    <h3>What to post, and why</h3>
+    <ul>
+      <li :for="st in state.starters"><button type="button" class="ghost small" :value="st.text" @click="start">${st.label}</button> <span class="quiet">${st.why}</span></li>
+    </ul>
+  </div>
 
   <form class="card" :if="state.member" @submit="send">
     <label>Your post <span class="hint">up to 500 characters</span>
-      <textarea name="body" maxlength="500" required placeholder="What would you build first?"></textarea>
+      <textarea id="post-body" name="body" maxlength="500" required placeholder="Pick a starter above, or write your own"></textarea>
     </label>
     <p class="error" role="alert" :if="state.error">${state.error}</p>
     <button type="submit" :disabled="state.busy">Post to the deck</button>
@@ -14,14 +20,13 @@
   <p class="card" :if="state.loaded && !state.member"><a href="#/">Join the crew</a> to post and report.</p>
 
   <p class="ok" role="status" :if="state.note">${state.note}</p>
-  <p class="quiet" :if="!state.posts.length">Nothing on the deck yet. Be the first.</p>
+  <p class="card quiet" :if="state.loaded && !state.posts.length">Nothing on the deck yet. The first post sets the tone: say who you are and what you'd build.</p>
 
   <ul class="posts">
     <li class="card" :for="p in state.posts">
       <p class="meta">
         <b>${p.display_name}</b>
         <span class="tag gold" :if="p.role === 'creator'">creator</span>
-        <span class="tag" :if="p.is_demo">sample</span>
         <span class="quiet">${this.when(p.created_at)}</span>
       </p>
       <p class="body" :if="p.type !== 'playback'">${p.body}</p>
@@ -30,7 +35,7 @@
         <p :if="p.learned"><b>Learned:</b> ${p.learned}</p>
         <p :if="p.decided"><b>Decided:</b> ${p.decided}</p>
         <p :if="p.next"><b>Next:</b> ${p.next}</p>
-        <p :if="p.roleWanted && !p.is_demo"><a class="btn small" :href="'#/projects/' + p.project.id + '?role=' + p.roleWanted">Join as ${this.roleName(p.roleWanted)}</a></p>
+        <p :if="p.roleWanted"><a class="btn small" :href="'#/projects/' + p.project.id + '?role=' + p.roleWanted">Join as ${this.roleName(p.roleWanted)}</a></p>
       </div>
       <div class="report" :if="state.member">
         <button class="ghost small" :if="state.reporting !== p.id" :value="p.id" :name="p.type" @click="startReport">Report</button>
@@ -53,7 +58,15 @@
   import { stageOf, ROLE_LABELS } from "../project.js";
 
   export default class extends Lego {
-    state = { loaded: false, member: null, posts: [], busy: false, error: "", note: "", reporting: "" };
+    state = {
+      loaded: false, member: null, posts: [], busy: false, error: "", note: "", reporting: "",
+      starters: [
+        { label: "Introduce yourself", why: "so project leads and players know who's aboard and what you're good at", text: "Hi, I'm … I play / make … and I'd like to …" },
+        { label: "Share a boat", why: "so the people building the game see what players make", text: "I built … in the yard. The part I liked most was … " },
+        { label: "Find people for a project", why: "each project needs at least three people before it meets residents", text: "I'm looking for someone to … on the project … " },
+        { label: "Suggest something", why: "ideas for the game or the crew go to the team from here", text: "It would be great if … because …" },
+      ],
+    };
 
     connected() {
       this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
@@ -61,6 +74,13 @@
     }
     disconnected() {
       this.off?.();
+    }
+    /** fills the post box with a starter to finish in your own words */
+    start(event) {
+      const box = this.document.querySelector("#post-body");
+      if (!box) return;
+      box.value = event.currentTarget.value;
+      box.focus();
     }
     stageName(k) {
       return stageOf(k).label;

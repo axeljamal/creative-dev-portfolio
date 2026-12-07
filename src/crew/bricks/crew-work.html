@@ -2,7 +2,7 @@
   <section class="card">
     <h3>My work</h3>
     <p class="quiet">What you did on each project, in your words for a CV or a portfolio.</p>
-    <p class="quiet" :if="state.loaded && !state.projects.length">No projects yet. <a href="#/projects">Find one</a>.</p>
+    <p class="quiet" :if="state.loaded && !state.projects.length">No projects yet. Once you join one, your role, the stages you worked in, the decisions you made and what you handed over are written up here. <a href="#/projects">Find a project</a>.</p>
     <article class="work" :for="w in state.projects">
       <h4><a :href="'#/projects/' + w.id">${w.title}</a></h4>
       <p class="quiet">${this.roles(w.roles)} · now in ${this.stage(w.stage)}${w.status !== 'active' ? ' (' + w.status + ')' : ''}</p>

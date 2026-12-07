@@ -36,6 +36,7 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   // public reads
   if (path === "/deck" && method === "GET") return json({ posts: await deck(env) });
   if (path === "/waves" && method === "GET") return json({ waves: await openWaves(env) });
+  if (path === "/now" && method === "GET") return json(await crewNow(env));
   if (path === "/join" && method === "POST") return join(request, env, verifyHuman);
 
   if (path === "/projects" && method === "GET") return listProjects(env, await member(request, env));
@@ -272,7 +273,7 @@ async function deck(env: Env) {
     env.DB.prepare(
       `SELECT 'post' AS type, p.id, p.created_at, p.body, p.is_demo, m.display_name, m.role FROM crew_posts p
        JOIN crew_members m ON m.id = p.member_id
-       WHERE p.hidden_at IS NULL AND m.removed_at IS NULL ORDER BY p.created_at DESC LIMIT 60`,
+       WHERE p.hidden_at IS NULL AND m.removed_at IS NULL AND p.is_demo = 0 ORDER BY p.created_at DESC LIMIT 60`,
     ).all<{ created_at: string }>(),
     // project playbacks sit on the deck so the whole crew sees projects move, with a way in for a wanted role
     env.DB.prepare(
@@ -280,7 +281,7 @@ async function deck(env: Env) {
          p.id AS project_id, p.title AS project_title,
          CASE WHEN m.id IS NULL OR m.removed_at IS NOT NULL THEN 'Former member' ELSE m.display_name END AS display_name
        FROM crew_playbacks b JOIN crew_projects p ON p.id = b.project_id LEFT JOIN crew_members m ON m.id = b.member_id
-       WHERE b.hidden_at IS NULL ORDER BY b.created_at DESC LIMIT 60`,
+       WHERE b.hidden_at IS NULL AND b.is_demo = 0 ORDER BY b.created_at DESC LIMIT 60`,
     ).all<{ created_at: string; project_id: string; project_title: string; stage: string; role_wanted: string | null }>(),
   ]);
   const cards = playbacks.results.map(({ project_id, project_title, stage, role_wanted, ...b }) => ({
@@ -291,6 +292,25 @@ async function deck(env: Env) {
 
 /** the table each reportable thing lives in */
 const REPORT_TABLE = { post: "crew_posts", feedback: "crew_feedback", item: "crew_items", playback: "crew_playbacks" } as const;
+
+/** Home's numbers: real rows only, counted the same way the deck, playtest and projects pages list them */
+async function crewNow(env: Env) {
+  const [members, projects, waves, posts] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM crew_members WHERE is_demo = 0 AND removed_at IS NULL").first<{ n: number }>(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS open, COALESCE(SUM((SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) = 0), 0) AS needLead
+       FROM crew_projects p WHERE p.is_demo = 0 AND p.status IN ('active', 'paused')`,
+    ).first<{ open: number; needLead: number }>(),
+    openWaves(env),
+    deck(env),
+  ]);
+  return {
+    members: members?.n ?? 0,
+    projects: { open: projects?.open ?? 0, needLead: projects?.needLead ?? 0 },
+    wave: waves[0] ?? null,
+    posts: posts.length,
+  };
+}
 
 async function openWaves(env: Env) {
   const { results } = await env.DB.prepare(

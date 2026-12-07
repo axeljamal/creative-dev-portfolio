@@ -6,7 +6,7 @@
   <p class="quiet">If this build is linked to a project, its team sees the totals and themes, never your words.</p>
 
   <p class="quiet" :if="state.loading">Looking for open builds…</p>
-  <p class="card" :if="!state.loading && !state.waves.length">No build is open right now. We'll post here when the next one is ready.</p>
+  <p class="card" :if="!state.loading && !state.waves.length">No build is open right now. When the team opens the next one it appears here, with a link to play it and what they want to know.</p>
 
   <article class="card" :for="w in state.waves">
     <p class="meta"><span class="tag gold">${w.build}</span> <b>${w.title}</b></p>
@@ -19,7 +19,7 @@
     <form :if="state.member && !state.given.includes(w.id)" @submit="send">
       <input type="hidden" name="wave" :value="w.id">
       <fieldset>
-        <legend>How was it, out of 5?</legend>
+        <legend>How was it, out of 5? <span class="hint">lets the team compare one build with the next</span></legend>
         <div class="checks">
           <label><input type="radio" name="score" value="1"> 1</label>
           <label><input type="radio" name="score" value="2"> 2</label>
@@ -28,10 +28,10 @@
           <label><input type="radio" name="score" value="5"> 5</label>
         </div>
       </fieldset>
-      <label>What felt good?
+      <label>What felt good? <span class="hint">so it stays in the next build</span>
         <textarea name="liked" maxlength="1000"></textarea>
       </label>
-      <label>What got in the way?
+      <label>What got in the way? <span class="hint">the team's brief ranks these, and the most common is fixed first</span>
         <textarea name="blocked" maxlength="1000"></textarea>
       </label>
       <p class="error" role="alert" :if="state.error">${state.error}</p>
