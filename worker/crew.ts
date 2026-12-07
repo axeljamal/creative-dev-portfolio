@@ -190,8 +190,9 @@ async function team(request: Request, env: Env, path: string, method: string) {
     const title = str(b?.title, 80), build = str(b?.build, 40), ask = str(b?.ask, 400), playUrl = str(b?.playUrl, 300);
     if (!title || !build || !ask || !/^\/[\w\-/?=&.]*$/.test(playUrl)) return json({ error: "Fill in the title, build, ask and a link on this site (starting with /)." }, 400);
     await env.DB.batch([
-      env.DB.prepare("UPDATE crew_waves SET status = 'closed' WHERE status = 'open' AND is_demo = 0"), // one open wave at a time
-      env.DB.prepare("INSERT INTO crew_waves (id, title, build, ask, play_url) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), title, build, ask, playUrl),
+      // one open wave at a time, within demo or real: a demo wave never closes a real one
+      env.DB.prepare("UPDATE crew_waves SET status = 'closed' WHERE status = 'open' AND is_demo = ?").bind(demo),
+      env.DB.prepare("INSERT INTO crew_waves (id, title, build, ask, play_url, is_demo) VALUES (?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), title, build, ask, playUrl, demo),
     ]);
     return json({ ok: true }, 201);
   }
@@ -226,7 +227,8 @@ async function team(request: Request, env: Env, path: string, method: string) {
     const b = await request.json<{ action?: string }>().catch(() => null);
     const action = b?.action;
     if (action !== "kept" && action !== "hidden" && action !== "removed") return json({ error: "Keep, hide or remove." }, 400);
-    const r = await env.DB.prepare("SELECT target_type, target_id FROM crew_reports WHERE id = ?").bind(reportId).first<{ target_type: string; target_id: string }>();
+    // a report is decided only in its own mode, so ?demo=1 can never touch a real row (or the other way round)
+    const r = await env.DB.prepare("SELECT target_type, target_id FROM crew_reports WHERE id = ? AND is_demo = ?").bind(reportId, demo).first<{ target_type: string; target_id: string }>();
     if (!r) return json({ error: "Not found" }, 404);
     const table = r.target_type === "post" ? "crew_posts" : "crew_feedback";
     const steps = [
