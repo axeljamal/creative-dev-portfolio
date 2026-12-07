@@ -28,7 +28,7 @@ export async function join(name, opts = {}) {
   const res = await call("/join", {
     method: "POST",
     raw: true,
-    body: { displayName: `${name} ${run}`, adult: true, token: "XXXX.DUMMY.TOKEN.XXXX", plays: true, makes: false, ...opts },
+    body: { displayName: `${name} ${run}`, adult: true, token: "XXXX.DUMMY.TOKEN.XXXX", player: true, maker: false, ...opts },
   });
   if (res.status !== 201) throw new Error(`join ${name}: ${res.status} ${await res.text()}`);
   const cookie = res.headers.get("set-cookie").split(";")[0];

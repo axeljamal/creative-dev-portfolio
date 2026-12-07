@@ -21,7 +21,13 @@ describe("joining", () => {
   const good = { adult: true, displayName: "  Sea  Gull ", email: "", plays: "Sea of Thieves", hangouts: ["discord", "discord", "myspace"], wouldBuild: "a fast red pinisi" };
   it("cleans a good sign-up", () => {
     const r = checkJoin(good);
-    expect(r).toEqual({ ok: true, value: { displayName: "Sea Gull", email: null, plays: "Sea of Thieves", hangouts: ["discord"], wouldBuild: "a fast red pinisi" } });
+    expect(r).toEqual({
+      ok: true,
+      value: {
+        displayName: "Sea Gull", email: null, plays: "Sea of Thieves", hangouts: ["discord"], wouldBuild: "a fast red pinisi",
+        isPlayer: true, isMaker: false, skills: "", wants: "",
+      },
+    });
   });
   it("needs the 18+ confirmation", () => {
     expect(checkJoin({ ...good, adult: "yes" }).ok).toBe(false);
