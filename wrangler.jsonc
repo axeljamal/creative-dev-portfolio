@@ -35,9 +35,9 @@
     "ACCESS_AUD": "",
     // where new-message alerts go; leave empty to turn alerts off
     "NOTIFY_EMAIL": "hello@marea-dvipa.uk",
-    // The Crew's sign-in links. Empty keeps every email option hidden; set it to "The Crew <crew@marea-dvipa.uk>"
-    // only once marea-dvipa.uk is onboarded in Compute > Email Service > Email Sending
-    "CREW_MAIL_FROM": ""
+    // The Crew's sign-in links (empty hides every email option). marea-dvipa.uk was onboarded with
+    // `wrangler email sending enable marea-dvipa.uk` on 2026-12-07
+    "CREW_MAIL_FROM": "The Crew <crew@marea-dvipa.uk>"
   },
 
   // secrets (set with `npx wrangler secret put <NAME>`):
