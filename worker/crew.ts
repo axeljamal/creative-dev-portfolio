@@ -8,6 +8,7 @@ import { checkFeedback, checkJoin, checkPost, checkReport } from "../src/crew/lo
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
+import { handleProjects, listProjects } from "./crew-projects";
 
 const TAG_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const COOKIE = "crew";
@@ -35,9 +36,14 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   if (path === "/waves" && method === "GET") return json({ waves: await openWaves(env) });
   if (path === "/join" && method === "POST") return join(request, env, verifyHuman);
 
+  if (path === "/projects" && method === "GET") return listProjects(env, await member(request, env));
+
   // everything else needs a member
   const me = await member(request, env);
   if (!me) return json({ error: "Join the crew first." }, 401);
+
+  const projectReply = await handleProjects(request, env, path, method, me);
+  if (projectReply) return projectReply;
 
   if (path === "/me" && method === "GET") {
     await env.DB.prepare("UPDATE crew_members SET last_seen_at = ? WHERE id = ?").bind(now(), me.id).run();

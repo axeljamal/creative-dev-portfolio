@@ -63,6 +63,65 @@ const sections = {
     const right = await team(`/reports/${report.id}`, { method: "POST", body: { action: "kept" } });
     expect(right.status === 200, "deciding it in real mode works");
   },
+
+  async projects() {
+    const a = await join("Lead", { player: false, maker: true });
+    const b = await join("Player");
+    const c = await join("Interviewer", { maker: true });
+    const d = await join("Outsider", { maker: true });
+
+    const made = await a.as("/projects", { method: "POST", body: { title: `Warm spaces ${run}`, hill: "Older people find a warm, friendly room nearby", challenge: "Winter loneliness", kind: "community", participation: "involve" } });
+    expect(made.status === 201 && made.data.id, "a maker starts a project");
+    const id = made.data.id;
+    expect((await b.as("/projects", { method: "POST", body: { title: "Nope project", kind: "community" } })).status === 403, "a player-only member can't start one");
+    expect((await pub("/projects")).data.projects.some((p) => p.id === id), "the public list shows it");
+    expect((await pub(`/projects/${id}`)).status === 401, "the public can't open it");
+
+    const asked = await c.as(`/projects/${id}/requests`, { method: "POST", body: { role: "interviewer", note: "I can run interviews" } });
+    expect(asked.status === 201, "a member asks to join");
+    expect((await c.as(`/projects/${id}/requests`, { method: "POST", body: { role: "interviewer" } })).status === 409, "asking twice is refused");
+    const asLead = (await a.as(`/projects/${id}`)).data;
+    expect(asLead.viewer === "project" && asLead.role === "lead", "the creator is the lead");
+    const req = asLead.requests.find((r) => r.role === "interviewer");
+    expect(!!req, "the lead sees the request");
+    expect((await c.as(`/projects/${id}/requests/${req.id}`, { method: "POST", body: { decision: "accept" } })).status === 403, "only the lead decides");
+    expect((await a.as(`/projects/${id}/requests/${req.id}`, { method: "POST", body: { decision: "accept" } })).status === 200, "the lead accepts");
+    expect((await c.as("/me")).data.quests.find((q) => q.key === "join_project")?.done, "joining ticks the quest");
+
+    const part = await c.as(`/projects/${id}/participants`, { method: "POST", body: { code: "P-01", consentHow: "spoken", consentOn: "2026-12-07" } });
+    expect(part.status === 201, "the team records an adult participant by code");
+    const kid = await c.as(`/projects/${id}/participants`, { method: "POST", body: { code: "P-02", consentHow: "written", consentOn: "2026-12-07", isChild: true, parentConsent: true } });
+    expect(kid.status === 400 && /safeguarding/i.test(kid.data.error), "a young person needs a safeguarding lead first");
+
+    const evidence = await c.as(`/projects/${id}/items`, { method: "POST", body: { kind: "evidence", body: "The library is warm but closes at five", data: { quadrant: "says", source: "interview" }, participantId: part.data.id } });
+    expect(evidence.status === 201, "a project member adds evidence");
+    expect((await c.as("/me")).data.quests.find((q) => q.key === "contribute")?.done, "contributing ticks the quest");
+    expect((await d.as(`/projects/${id}/items`, { method: "POST", body: { kind: "idea", body: "x" } })).status === 403, "an outsider can't add anything");
+
+    const asOutsider = (await d.as(`/projects/${id}`)).data;
+    expect(asOutsider.viewer === "crew", "an outsider sees it as crew");
+    expect(!asOutsider.items.some((i) => i.kind === "evidence"), "an outsider sees no evidence");
+    expect(asOutsider.participants === undefined, "an outsider sees no participants");
+
+    expect((await a.as(`/projects/${id}/moves`, { method: "POST", body: { to: "ideate", reason: "skip" } })).status === 400, "can't skip a stage");
+    expect((await a.as(`/projects/${id}/moves`, { method: "POST", body: { to: "define", reason: "" } })).status === 400, "a move needs a reason");
+    expect((await c.as(`/projects/${id}/moves`, { method: "POST", body: { to: "define", reason: "Enough notes" } })).status === 403, "only the lead moves");
+    expect((await a.as(`/projects/${id}/moves`, { method: "POST", body: { to: "define", reason: "Enough notes to frame it" } })).status === 200, "the lead moves to Define");
+    const after = (await a.as(`/projects/${id}`)).data;
+    expect(after.project.stage === "define" && after.moves.some((m) => m.reason === "Enough notes to frame it"), "the move is logged with its reason");
+
+    const idea = await c.as(`/projects/${id}/items`, { method: "POST", body: { kind: "idea", body: "Warm-space map on the library noticeboard" } });
+    expect((await c.as(`/projects/${id}/votes`, { method: "POST", body: { itemId: idea.data.id, dots: 3 } })).status === 200, "three dots on one idea");
+    expect((await c.as(`/projects/${id}/votes`, { method: "POST", body: { itemId: idea.data.id, dots: 4 } })).status === 400, "no more than three dots");
+
+    const before = (await a.as(`/projects/${id}`)).data.items.filter((i) => i.kind === "evidence").length;
+    expect((await c.as(`/projects/${id}/participants/${part.data.id}/withdraw`, { method: "POST" })).status === 200, "a participant withdraws");
+    const left = (await a.as(`/projects/${id}`)).data;
+    expect(left.items.filter((i) => i.kind === "evidence").length === before - 1 && !left.participants.some((p) => p.code === "P-01"), "their evidence and record are gone");
+
+    const demo = await d.as(`/projects/demo-p01`);
+    expect(demo.status === 404, "a real member can't open a demo project");
+  },
 };
 
 export const register = (name, fn) => (sections[name] = fn);
