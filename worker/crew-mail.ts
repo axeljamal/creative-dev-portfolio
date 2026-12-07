@@ -28,6 +28,8 @@ function sender(from: string) {
 }
 
 export async function sendMail(env: MailEnv, request: Request, mail: Mail): Promise<void> {
+  // .invalid is reserved (RFC 2606): nothing there can receive mail, so fail as a real send would
+  if (/\.invalid$/i.test(mail.to)) throw new Error("Undeliverable: .invalid is a reserved domain");
   if (devMail(env, request)) {
     console.log(`[crew mail] to ${mail.to}: ${mail.subject}\n${mail.text}`);
     return;

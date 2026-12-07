@@ -105,7 +105,14 @@ export async function handleTeams(request: Request, env: MailEnv, path: string, 
     await env.DB.prepare("INSERT INTO crew_team_invites (token_hash, team_id, email, invited_by, expires_at) VALUES (?, ?, ?, ?, ?)")
       .bind(await sha256(token), teamId, email, me.id, inviteExpiry(new Date())).run();
     const url = `${new URL(request.url).origin}/api/crew/invite/${token}`;
-    await sendMail(env, request, inviteMail(email, me.display_name, teamTitle(team.name), url));
+    try {
+      await sendMail(env, request, inviteMail(email, me.display_name, teamTitle(team.name), url));
+    } catch (err) {
+      // no email went out, so no invite stays waiting (and it doesn't count towards the day's invites)
+      console.error(`[crew invite] send failed: ${(err as Error).message}`);
+      await env.DB.prepare("DELETE FROM crew_team_invites WHERE token_hash = ?").bind(await sha256(token)).run();
+      return json({ error: "We couldn't send the email to that address, so no invite was made. Check the address, or try again later." }, 502);
+    }
     return json({ ok: true }, 201, devMail(env, request) ? { "X-Dev-Link": url } : {});
   }
 

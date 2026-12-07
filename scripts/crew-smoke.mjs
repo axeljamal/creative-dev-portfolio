@@ -378,6 +378,11 @@ const sections = {
       expect((await other.as(`/teams/${t2}/take`, { method: "POST", body: { suggestionId: free.suggestion_id } })).status === 409, "a second team can't take it");
     }
 
+    // an email that can't be sent: a clear message, and no dead invite left behind
+    const failed = await lead.as(`/teams/${id}/invites`, { method: "POST", body: { email: `nobody-${run}@example.invalid` } });
+    expect(failed.status === 502 && /couldn't send/i.test(failed.data.error ?? ""), "an invite email that can't be sent says so");
+    expect(!(await lead.as(`/teams/${id}`)).data.invites.some((i) => i.email === `nobody-${run}@example.invalid`), "and leaves no invite waiting");
+
     // someone invited later joins the team's projects too
     const later = (await lead.as(`/teams/${id}/invites`, { method: "POST", body: { email: `later-${run}@example.com` } })).headers.get("x-dev-link");
     const r = await fetch(later, { method: "POST", redirect: "manual", headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ displayName: `Later ${run}`, adult: "yes" }) });
