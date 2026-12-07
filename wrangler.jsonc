@@ -34,7 +34,10 @@
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": "",
     // where new-message alerts go; leave empty to turn alerts off
-    "NOTIFY_EMAIL": "hello@marea-dvipa.uk"
+    "NOTIFY_EMAIL": "hello@marea-dvipa.uk",
+    // The Crew's sign-in links. Empty keeps every email option hidden; set it to "The Crew <crew@marea-dvipa.uk>"
+    // only once marea-dvipa.uk is onboarded in Compute > Email Service > Email Sending
+    "CREW_MAIL_FROM": ""
   },
 
   // secrets (set with `npx wrangler secret put <NAME>`):
@@ -43,5 +46,9 @@
   //   RESEND_API_KEY        optional, email alerts through Resend
 
   // email alerts through Cloudflare Email Routing on marea-dvipa.uk; hello@marea-dvipa.uk (Google Workspace) is a verified destination
-  "send_email": [{ "name": "ALERTS", "destination_address": "hello@marea-dvipa.uk" }]
+  // CREW_MAIL: The Crew's sign-in links to members' own addresses (Cloudflare Email Service; no destination restriction)
+  "send_email": [
+    { "name": "ALERTS", "destination_address": "hello@marea-dvipa.uk" },
+    { "name": "CREW_MAIL" }
+  ]
 }
