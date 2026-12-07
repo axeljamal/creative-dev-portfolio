@@ -7,6 +7,7 @@
 
   <div :if="state.p">
     <header class="head">
+      <p class="example" :if="state.p.is_demo"><b>Example project.</b> The problem and its figures are real. The team, residents and notes are made up to show how a project runs.</p>
       <p class="meta">
         <span class="tag" :if="state.p.status !== 'active'">${state.p.status}</span>
         <span class="tag" :if="state.p.kind === 'game'">game</span>
@@ -348,6 +349,7 @@
 
 <style>
   .head { margin: 0 0 20px; }
+  .example { background: #fff4c2; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
   .stage-head { margin: 8px 0 20px; }
   .stage-head h3 { margin-bottom: 4px; }

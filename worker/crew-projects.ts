@@ -38,7 +38,7 @@ const parse = (raw: string) => {
 /** the public list: anyone, signed in or not, sees which projects exist and how they're going */
 export async function listProjects(env: Env, me: Member | null) {
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at,
+    `SELECT p.id, p.title, p.hill, p.area, p.kind, p.stage, p.status, p.updated_at, p.is_demo,
        (SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) AS members,
        (SELECT MAX(created_at) FROM crew_playbacks WHERE project_id = p.id AND hidden_at IS NULL) AS lastPlayback
      FROM crew_projects p WHERE p.is_demo = ? ORDER BY p.status = 'active' DESC, p.updated_at DESC`,
