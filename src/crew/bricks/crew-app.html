@@ -1,10 +1,13 @@
 <template>
   <header>
+    <button class="menu-toggle" type="button" aria-label="Menu" aria-controls="side" :aria-expanded="state.menu ? 'true' : 'false'" @click="openMenu">
+      <span class="ico ico-menu" aria-hidden="true"></span><span class="dot" :if="state.unread" aria-hidden="true"></span>
+    </button>
     <a class="mark" href="#/">
       <span class="kicker">Pinisi Yard</span>
       <span class="name">The Crew</span>
     </a>
-    <nav aria-label="The Crew">
+    <nav class="tabs" aria-label="The Crew">
       <a href="#/" :aria-current="this.here('home')">Home</a>
       <a href="#/deck" :aria-current="this.here('deck')">Deck</a>
       <a href="#/playtest" :aria-current="this.here('playtest')">Playtest</a>
@@ -39,6 +42,24 @@
       on Cloudflare. Members are 18+. Projects are built on real Brighton and Hove problems, each with its sources. The <a href="#/team">Team view</a> is for the people making the game.
       Plain studs, generic bricks: not affiliated with any toy maker.</p>
   </footer>
+
+  <div class="phone">
+  <nav :class="state.dockMin ? 'dock min' : 'dock'" aria-label="Main" :if="!state.thread">
+    <a href="#/" :aria-current="this.here('home')" aria-label="Home"><span class="ico ico-home" aria-hidden="true"></span></a>
+    <a href="#/projects" :aria-current="this.here('projects')" aria-label="Projects"><span class="ico ico-projects" aria-hidden="true"></span></a>
+    <a href="#/teams" :aria-current="this.here('teams')" aria-label="Teams"><span class="ico ico-teams" aria-hidden="true"></span></a>
+    <a href="#/messages" :aria-current="this.here('messages')" :aria-label="state.unread ? 'Messages, ' + state.unread + ' unread' : 'Messages'"><span class="ico ico-messages" aria-hidden="true"></span><span class="dot" :if="state.unread" aria-hidden="true"></span></a>
+  </nav>
+  <button class="scrim" type="button" aria-label="Close menu" tabindex="-1" :if="state.menu" @click="closeMenu"></button>
+  <div class="side" id="side" role="dialog" aria-modal="true" aria-label="Menu" :if="state.menu" @pointerdown="swipeStart" @pointerup="swipeEnd" @keydown="sideKey">
+    <p class="side-kicker">Pinisi Yard · The Crew</p>
+    <a :for="item in state.items" :href="item.href" :aria-current="this.here(item.route)" @click="closeMenu">
+      <span :class="'ico ico-' + item.icon" aria-hidden="true"></span><span class="label">${item.label}</span>
+      <span class="count" :if="item.route === 'messages' && state.unread">${state.unread}</span>
+    </a>
+    <a class="team-view" href="#/team" @click="closeMenu"><span class="ico ico-chart" aria-hidden="true"></span><span class="label">Team view</span></a>
+  </div>
+  </div>
 </template>
 
 <script>
@@ -52,14 +73,30 @@
     return ROUTES.includes(r) ? r : "home";
   };
 
+  // Phones, after Gasphere's Dock.tsx and Menu.tsx: four places in a floating glass capsule at the bottom,
+  // every page in the side menu behind the round glass toggle at the top left.
+  // a conversation has its own message bar at the bottom, so the capsule steps aside there (as in Gasphere)
+  const inThread = (route, id) => route === "messages" && !!id;
+  // the side menu on phones: every page (the capsule keeps Home, Projects, Teams and Messages to hand)
+  const SIDE = [
+    { route: "home", href: "#/", label: "Home", icon: "home" },
+    { route: "deck", href: "#/deck", label: "Deck", icon: "deck" },
+    { route: "playtest", href: "#/playtest", label: "Playtest", icon: "play" },
+    { route: "projects", href: "#/projects", label: "Projects", icon: "projects" },
+    { route: "teams", href: "#/teams", label: "Teams", icon: "teams" },
+    { route: "messages", href: "#/messages", label: "Messages", icon: "messages" },
+    { route: "me", href: "#/me", label: "Me", icon: "me" },
+  ];
+
   export default class extends Lego {
-    state = { route: routeOf(), projectId: projectOf(), unread: 0 };
+    state = { route: routeOf(), projectId: projectOf(), unread: 0, menu: false, dockMin: false, items: SIDE, thread: inThread(routeOf(), projectOf()) };
 
     init() {
       this.onHash = () => {
         const route = routeOf(), projectId = projectOf();
         const moved = route !== this.state.route || projectId !== this.state.projectId;
-        this.render({ route, projectId });
+        this.render({ route, projectId, dockMin: false, thread: inThread(route, projectId) });
+        this.closeMenu();
         this.countUnread();
         if (!moved) return;
         window.scrollTo({ top: 0 });
@@ -67,6 +104,16 @@
     }
     connected() {
       window.addEventListener("hashchange", this.onHash);
+      // like Gasphere's capsule: it settles smaller while you scroll down and grows back when you scroll up
+      this.lastY = window.scrollY;
+      this.onScroll = () => {
+        const y = window.scrollY, dy = y - this.lastY;
+        if (Math.abs(dy) < 8) return;
+        const min = dy > 0 && y > 80;
+        if (min !== this.state.dockMin) this.render({ dockMin: min });
+        this.lastY = y;
+      };
+      window.addEventListener("scroll", this.onScroll, { passive: true });
       // the Messages tab carries the unread count, checked now and then while someone is signed in
       this.off = subscribe((s) => { this.member = s.member; if (s.member) this.countUnread(); else this.render({ unread: 0 }); });
       this.timer = setInterval(() => { if (!document.hidden) this.countUnread(); }, 20_000);
@@ -74,6 +121,7 @@
     }
     disconnected() {
       window.removeEventListener("hashchange", this.onHash);
+      window.removeEventListener("scroll", this.onScroll);
       this.off?.();
       clearInterval(this.timer);
     }
@@ -81,6 +129,27 @@
       if (!this.member) return;
       try { this.render({ unread: (await api.messages.inbox()).unread }); } catch { /* keep the last count */ }
     }
+    openMenu() {
+      this.render({ menu: true });
+      requestAnimationFrame(() => this.document?.querySelector(".side a")?.focus());
+    }
+    closeMenu() {
+      if (!this.state.menu) return;
+      this.render({ menu: false });
+      requestAnimationFrame(() => this.document?.querySelector(".menu-toggle")?.focus({ preventScroll: true }));
+    }
+    sideKey(event) {
+      if (event.key === "Escape") return this.closeMenu();
+      if (event.key !== "Tab") return;
+      // keep the keyboard inside the menu while it's open
+      const links = [...this.document.querySelectorAll(".side a")];
+      const first = links[0], last = links.at(-1), at = this.document.activeElement;
+      if (event.shiftKey && at === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && at === last) { event.preventDefault(); first.focus(); }
+    }
+    // swipe the menu back to the left to close it, as in Gasphere
+    swipeStart(event) { this.swipeX = event.clientX; }
+    swipeEnd(event) { if (this.swipeX != null && event.clientX - this.swipeX < -60) this.closeMenu(); this.swipeX = null; }
     here(route) {
       return this.state.route === route ? "page" : null;
     }
@@ -126,5 +195,88 @@
   @media (max-width: 560px) {
     .name { font-size: 22px; }
     nav a { padding: 7px 11px; font-size: 14px; }
+  }
+
+  /* line icons, drawn as masks so they take the text colour (paths after Gasphere's icons.tsx) */
+  .ico { display: inline-block; width: 26px; height: 26px; background: currentColor; flex: none;
+    -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+  .ico-menu { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'><path d='M4 7h16M4 12h16M4 17h16'/></svg>"); }
+  .ico-home { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M4 11l8-7 8 7v9h-5v-6H9v6H4z'/></svg>"); }
+  .ico-projects { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 3.5h6v3H9zM7 5H5v16h14V5h-2M8.5 11.5h7M8.5 15.5h4.5'/></svg>"); }
+  .ico-teams { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.6 3.2-6 6.5-6s6 2.4 6.5 6M16 4.5a3.3 3.3 0 0 1 0 6.4M18 14.2c2 .7 3.3 2.9 3.5 5.8'/></svg>"); }
+  .ico-messages { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 3L3 10.5l7 2.5M21 3l-7.5 18-3.5-8M21 3L10 13'/></svg>"); }
+  .ico-deck { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6h16v12H4zM8 10h8M8 14h5'/></svg>"); }
+  .ico-play { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M7.5 5l11 7-11 7z'/></svg>"); }
+  .ico-me { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c.7-4 3.8-6.5 7.5-6.5s6.8 2.5 7.5 6.5'/></svg>"); }
+  .ico-chart { --i: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'><path d='M5 20V11M11 20V5M17 20v-7M3 20h18'/></svg>"); }
+  .dot { position: absolute; width: 10px; height: 10px; border-radius: 5px; background: #ff3b30; box-shadow: 0 0 0 2px #fff; }
+
+  .menu-toggle, .dock, .scrim, .side { display: none; }
+  @media (max-width: 700px) {
+    header { justify-content: flex-start; gap: 12px; padding-top: 14px; padding-bottom: 12px; }
+    .tabs { display: none; }
+    .mark { padding: 5px 12px 6px; }
+    .name { font-size: 20px; }
+    .kicker { font-size: 9px; }
+    /* the toggle: a round drop of clear glass, top left, like Bao */
+    .menu-toggle {
+      position: relative; display: grid; place-items: center; width: 46px; height: 46px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+      color: var(--ink); cursor: pointer; background-color: transparent;
+      background-image: var(--lg-clear); -webkit-backdrop-filter: var(--lg-clear-blur); backdrop-filter: var(--lg-clear-blur); box-shadow: var(--lg-clear-shadow);
+      transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+    }
+    .menu-toggle:hover, .menu-toggle:active { background-color: transparent; background-image: var(--lg-clear); box-shadow: var(--lg-clear-shadow); translate: none; }
+    .menu-toggle:active { transform: scale(0.94); }
+    .menu-toggle .ico { width: 24px; height: 24px; }
+    .menu-toggle .dot { top: 8px; right: 8px; }
+    main { padding-bottom: 24px; }
+    footer { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+
+    /* the capsule: Liquid Glass floating at the bottom; the current page on a lighter drop */
+    .dock {
+      position: fixed; z-index: 5; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); translate: -50% 0;
+      display: flex; gap: 4px; width: min(360px, calc(100vw - 32px)); height: 60px; padding: 5px; border-radius: 30px;
+      background-image: var(--lg-capsule); -webkit-backdrop-filter: var(--lg-capsule-blur); backdrop-filter: var(--lg-capsule-blur); box-shadow: var(--lg-capsule-shadow);
+      transition: width 0.46s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.46s cubic-bezier(0.2, 0.8, 0.2, 1), border-radius 0.46s cubic-bezier(0.2, 0.8, 0.2, 1), padding 0.46s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .dock.min { width: min(248px, calc(100vw - 32px)); height: 46px; padding: 4px; border-radius: 23px; }
+    .dock a {
+      position: relative; flex: 1; display: grid; place-items: center; border-radius: 25px; color: var(--ink);
+      padding: 0; border: 0; box-shadow: none; background: none; font: inherit;
+      transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), border-radius 0.46s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .dock a:hover { background: none; }
+    .dock a:active { transform: scale(0.94); translate: none; box-shadow: none; }
+    .dock a[aria-current="page"] { color: var(--blue); background-color: transparent; background-image: var(--lg-drop); box-shadow: var(--lg-drop-shadow); }
+    .dock .ico { transition: transform 0.46s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .dock.min .ico { transform: scale(0.81); }
+    .dock .dot { right: calc(50% - 18px); bottom: 10px; }
+    .dock.min .dot { bottom: 6px; }
+
+    /* the side menu: a thick pane of glass from the left */
+    .scrim { display: block; position: fixed; inset: 0; z-index: 9; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: rgba(12, 38, 78, 0.22); cursor: default; }
+    .scrim:hover, .scrim:active { background: rgba(12, 38, 78, 0.22); translate: none; box-shadow: none; }
+    .side {
+      display: flex; flex-direction: column; gap: 4px; position: fixed; z-index: 10; top: 10px; bottom: 10px; left: 10px;
+      width: min(300px, calc(100vw - 60px)); padding: 18px 12px; border-radius: 28px; overflow-y: auto; touch-action: pan-y;
+      background-image: var(--lg-sheet); -webkit-backdrop-filter: var(--lg-sheet-blur); backdrop-filter: var(--lg-sheet-blur);
+      box-shadow: var(--lg-sheet-shadow), 0 20px 50px -10px rgba(12, 38, 78, 0.35);
+      animation: slide-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    @keyframes slide-in { from { transform: translateX(-24px); opacity: 0; } }
+    .side-kicker { margin: 0 10px 10px; font: 600 12px/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--red); }
+    .side a {
+      display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px;
+      color: var(--ink); text-decoration: none; font: 600 17px/1 var(--sans);
+    }
+    .side a[aria-current="page"] { color: var(--blue); background-image: var(--lg-drop); box-shadow: var(--lg-drop-shadow); }
+    .side a:active { transform: scale(0.98); }
+    .side .label { flex: 1; }
+    .side .count { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: #ff3b30; color: #fff; font: 700 12px/22px var(--sans); text-align: center; }
+    .side .team-view { margin-top: auto; color: var(--pearl-soft); font-size: 15px; }
+  }
+  @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+    .dock, .dock a, .dock .ico, .menu-toggle { transition: none; }
+    .side { animation: none; }
   }
 </style>
