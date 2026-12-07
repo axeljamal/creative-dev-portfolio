@@ -4,7 +4,7 @@
 // A member only ever touches projects in their own world: demo members demo projects, real members real ones.
 import { tick, type Member } from "./crew";
 import {
-  canAddParticipant, canMove, canSee, exitHints, isStage, retainUntil, ROLES, votesLeft,
+  canAddParticipant, canMove, canSee, exitHints, isStage, retainUntil, ROLES, STAGE_KEYS, stalled, votesLeft,
   type Role, type StageKey, type Viewer,
 } from "../src/crew/logic/projects";
 import { checkItem, checkJoinRequest, checkMove, checkParticipant, checkPlayback, checkProject } from "../src/crew/logic/validate";
@@ -452,4 +452,77 @@ async function linkedWave(env: Env, project: Project) {
   const b = waveBrief(results);
   const strip = (list: typeof b.fixFirst) => list.map(({ label, players }) => ({ label, players }));
   return json({ responses: b.responses, averageScore: b.averageScore, moods: b.moods, fixFirst: strip(b.fixFirst), keep: strip(b.keep) });
+}
+
+// ---------- team view (admin token; ?demo=1 picks demo or real rows, never both) ----------
+
+const DAYS_14 = () => new Date(Date.now() - 14 * 86_400_000).toISOString();
+
+type TeamProjectRow = {
+  id: string; title: string; stage: string; kind: string; area: string; participation: string; status: string;
+  lead_id: string | null; updated_at: string; members: number; activeMembers14d: number; lastPlayback: string | null;
+};
+
+/** every project with what a lead or the team needs to spot one going quiet, plus records past their keep date */
+export async function teamProjects(env: Env, demo: number) {
+  const since = DAYS_14();
+  const [{ results }, due] = await Promise.all([
+    env.DB.prepare(
+      `SELECT p.id, p.title, p.stage, p.kind, p.area, p.participation, p.status, p.lead_id, p.updated_at,
+         (SELECT COUNT(*) FROM crew_project_members WHERE project_id = p.id) AS members,
+         (SELECT COUNT(DISTINCT member_id) FROM (
+            SELECT member_id FROM crew_items WHERE project_id = p.id AND created_at > ?1
+            UNION ALL SELECT member_id FROM crew_playbacks WHERE project_id = p.id AND created_at > ?1
+            UNION ALL SELECT member_id FROM crew_moves WHERE project_id = p.id AND created_at > ?1
+          ) WHERE member_id IN (SELECT member_id FROM crew_project_members WHERE project_id = p.id)) AS activeMembers14d,
+         (SELECT MAX(created_at) FROM crew_playbacks WHERE project_id = p.id AND hidden_at IS NULL) AS lastPlayback
+       FROM crew_projects p WHERE p.is_demo = ?2 ORDER BY p.status = 'active' DESC, p.updated_at DESC`,
+    ).bind(since, demo).all<TeamProjectRow>(),
+    env.DB.prepare(
+      `SELECT pt.project_id AS projectId, p.title, pt.code, pt.retain_until AS retainUntil FROM crew_participants pt
+       JOIN crew_projects p ON p.id = pt.project_id WHERE p.is_demo = ? AND pt.retain_until < date('now') ORDER BY pt.retain_until`,
+    ).bind(demo).all(),
+  ]);
+  const now = new Date();
+  const projects = results.map(({ lead_id, updated_at, ...p }) => ({
+    ...p,
+    lastActivity: updated_at,
+    stalled: p.status === "active" && stalled(updated_at, now),
+    playbackDue: p.status === "active" && (!p.lastPlayback || stalled(p.lastPlayback, now)),
+    leadMissing: !lead_id && (p.status === "active" || p.status === "paused"),
+  }));
+  return { projects, dueForDeletion: due.results };
+}
+
+/** one project for the team view: its story, how much was added at each stage, and its playbacks */
+export async function teamProject(env: Env, id: string, demo: number) {
+  const project = await env.DB.prepare("SELECT * FROM crew_projects WHERE id = ? AND is_demo = ?").bind(id, demo).first<Project>();
+  if (!project) return null;
+  const [moves, counts, playbacks] = await Promise.all([
+    env.DB.prepare(
+      `SELECT mv.kind, mv.from_stage, mv.to_stage, mv.reason, mv.created_at, ${NAME} AS name FROM crew_moves mv
+       LEFT JOIN crew_members m ON m.id = mv.member_id WHERE mv.project_id = ? ORDER BY mv.created_at`,
+    ).bind(id).all(),
+    env.DB.prepare("SELECT stage, COUNT(*) AS n FROM crew_items WHERE project_id = ? AND hidden_at IS NULL GROUP BY stage").bind(id).all<{ stage: string; n: number }>(),
+    env.DB.prepare(
+      `SELECT pb.stage, pb.learned, pb.decided, pb.next, pb.role_wanted, pb.created_at, ${NAME} AS name FROM crew_playbacks pb
+       LEFT JOIN crew_members m ON m.id = pb.member_id WHERE pb.project_id = ? AND pb.hidden_at IS NULL ORDER BY pb.created_at DESC`,
+    ).bind(id).all(),
+  ]);
+  const countsByStage = Object.fromEntries(STAGE_KEYS.map((k) => [k, 0])) as Record<StageKey, number>;
+  for (const c of counts.results) if (isStage(c.stage)) countsByStage[c.stage] = c.n;
+  return { project, moves: moves.results, countsByStage, playbacks: playbacks.results };
+}
+
+/** the projects block of the health snapshot */
+export async function projectHealth(env: Env, demo: number) {
+  const { results } = await env.DB.prepare("SELECT status, updated_at, ended_at FROM crew_projects WHERE is_demo = ?").bind(demo)
+    .all<{ status: string; updated_at: string; ended_at: string | null }>();
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
+  return {
+    active: results.filter((p) => p.status === "active").length,
+    stalled: results.filter((p) => p.status === "active" && stalled(p.updated_at, now)).length,
+    doneThisMonth: results.filter((p) => p.status === "done" && p.ended_at?.startsWith(month)).length,
+  };
 }

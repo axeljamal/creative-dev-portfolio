@@ -8,7 +8,7 @@ import { checkFeedback, checkJoin, checkMaker, checkPost, checkReport } from "..
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
-import { handleProjects, listProjects } from "./crew-projects";
+import { handleProjects, listProjects, projectHealth, teamProject, teamProjects } from "./crew-projects";
 import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
 import { canSendMore, linkExpiry, linkUsable } from "../src/crew/logic/signin";
 
@@ -320,7 +320,14 @@ async function team(request: Request, env: Env, path: string, method: string) {
     ]);
     const hangouts: Record<string, number> = {};
     for (const h of places.results) for (const place of safeList(h.hangouts)) hangouts[place] = (hangouts[place] ?? 0) + 1;
-    return json({ health: health(members.results, fb.results, reports.results, new Date()), hangouts, demo: !!demo });
+    return json({ health: health(members.results, fb.results, reports.results, new Date()), hangouts, projects: await projectHealth(env, demo), demo: !!demo });
+  }
+
+  if (path === "/projects" && method === "GET") return json(await teamProjects(env, demo));
+  const teamProjectId = path.match(/^\/projects\/([\w-]+)$/)?.[1];
+  if (teamProjectId && method === "GET") {
+    const one = await teamProject(env, teamProjectId, demo);
+    return one ? json(one) : json({ error: "That project isn't here." }, 404);
   }
 
   if (path === "/waves" && method === "GET") {
