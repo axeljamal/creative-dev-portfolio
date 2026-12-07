@@ -31,3 +31,16 @@ Pier Pink fills only, Bricolage Grotesque + Space Mono, sun mark `public/teams/b
 
 ## Tests
 `src/crew/logic/teams.test.ts` (9) and the smoke section `teams` (27 checks).
+
+## Team tools: the Value Proposition Canvas (brighter.ai)
+Asked for: the Kaizenko guide added to brighter.ai, as "1 and 2, the design thinking is kept on default, canvas tool
+specific addition to Brighter AI" — a canvas on the team page and on each project the team runs; every other team keeps
+only the default stages.
+- `crew_teams.tools` (JSON list, migration 0010) switches tools on per team; brighter.ai has `["vpc"]`.
+- One canvas = one customer group. Value map (products and services, pain relievers, gain creators) beside the customer
+  profile (jobs, pains, gains), each box with a prompt. Pains and gains can be marked as mattering most; a reliever links
+  to a pain and a creator to a gain on the same canvas. Fit = how many of the marked pains and gains something answers,
+  listing the ones nothing answers yet. Tips from the guide sit in a fold, with the guide credited and linked.
+- A canvas with no project is private to the team. One on a project the team runs is seen and added to by everyone on
+  that project; people not on it see nothing (the project page stays public).
+- Tests: `src/crew/logic/canvas.test.ts` (7) and the smoke section `canvas` (18 checks).

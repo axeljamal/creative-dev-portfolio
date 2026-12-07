@@ -60,6 +60,8 @@
       <p class="error" role="alert" :if="state.takeError">${state.takeError}</p>
     </section>
 
+    <crew-canvas :if="state.d.team.canvas"></crew-canvas>
+
     <section class="card">
       <h3>Our project ideas</h3>
       <p class="purpose">Ideas stay inside the team until the lead starts one. To start, an idea needs the problem, where it comes from, and what the project is. The plan can grow as you go.</p>

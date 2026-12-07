@@ -382,6 +382,59 @@ const sections = {
     expect((await pub(`/projects/${started.data.projectId}`, { cookie: laterCookie })).data.role === "member", "someone who joins the team later is on its projects");
   },
 
+  async canvas() {
+    // the Value Proposition Canvas is a team tool: off unless the team has it switched on (brighter.ai does)
+    const lead = await join("Canvas lead", { maker: true });
+    const teamId = (await lead.as("/teams", { method: "POST", body: { name: `Canvas team ${run}` } })).data.id;
+    expect((await lead.as(`/canvases?team=${teamId}`)).data.enabled === false, "a team without the tool keeps the default stages only");
+    expect((await lead.as("/canvases", { method: "POST", body: { teamId, segment: "Cafés" } })).status === 403, "and can't make a canvas");
+    localSql(`UPDATE crew_teams SET tools = '["vpc"]' WHERE id = '${teamId}'`);
+    expect((await lead.as(`/canvases?team=${teamId}`)).data.enabled === true, "a team with the tool switched on gets the canvas");
+    const outsider = await join("Canvas outsider");
+    expect((await outsider.as(`/canvases?team=${teamId}`)).status === 404, "the team's canvases are private to the team");
+
+    // one customer group per canvas; jobs, pains, gains, and what answers them
+    const made = await lead.as("/canvases", { method: "POST", body: { teamId, segment: `Independent cafés ${run}` } });
+    expect(made.status === 201, "a team member starts a canvas for one customer group");
+    const cid = made.data.id;
+    const add = (box, body, answers) => lead.as(`/canvases/${cid}/items`, { method: "POST", body: { box, body, answers } });
+    const pain = (await add("pains", "Rotas take 3 hours a week")).data.id;
+    const gain = (await add("gains", "Evenings free")).data.id;
+    await lead.as(`/canvases/${cid}/items/${pain}`, { method: "PATCH", body: { top: true } });
+    await lead.as(`/canvases/${cid}/items/${gain}`, { method: "PATCH", body: { top: true } });
+    let c = (await lead.as(`/canvases?team=${teamId}`)).data.canvases.find((x) => x.id === cid);
+    expect(c.fit.top === 2 && c.fit.answered === 0, "marking what matters most shows what nothing answers yet");
+    expect((await add("relievers", "Rota drafted in 10 minutes", pain)).status === 201, "a pain reliever says which pain it answers");
+    c = (await lead.as(`/canvases?team=${teamId}`)).data.canvases.find((x) => x.id === cid);
+    expect(c.fit.answered === 1 && c.fit.open.length === 1 && c.fit.open[0].id === gain, "fit counts it as answered");
+    expect((await add("creators", "Something", pain)).status === 400, "a gain creator can't answer a pain");
+    const other = (await lead.as("/canvases", { method: "POST", body: { teamId, segment: `Other ${run}` } })).data.id;
+    const elsewhere = (await lead.as(`/canvases/${other}/items`, { method: "POST", body: { box: "pains", body: "x" } })).data.id;
+    expect((await add("relievers", "Something", elsewhere)).status === 400, "or a pain on another canvas");
+    expect((await outsider.as(`/canvases/${cid}/items`, { method: "POST", body: { box: "jobs", body: "x" } })).status === 404, "outsiders can't write on it");
+    expect((await lead.as(`/canvases/${cid}/items/${pain}`, { method: "DELETE" })).status === 200, "items can be taken off");
+
+    // a canvas on a project the team runs: everyone on the project sees it, the team's own stay private
+    const idea = (await lead.as(`/teams/${teamId}/ideas`, {
+      method: "POST",
+      body: { title: `Canvas project ${run}`, problem: "Cafés lose hours to rotas.", sourceLabel: "Our interviews, Dec 2026", description: "Cut rota time." },
+    })).data.id;
+    const projectId = (await lead.as(`/teams/${teamId}/ideas/${idea}/start`, { method: "POST" })).data.projectId;
+    const onProject = await lead.as("/canvases", { method: "POST", body: { teamId, projectId, segment: `Café owners ${run}` } });
+    expect(onProject.status === 201, "a canvas can sit on a project the team runs");
+    const joiner = await join("Canvas joiner", { maker: true });
+    expect((await joiner.as(`/canvases?project=${projectId}`)).data.enabled === false, "someone not on the project doesn't see it");
+    await joiner.as(`/projects/${projectId}/requests`, { method: "POST", body: { role: "member" } });
+    const req = (await lead.as(`/projects/${projectId}`)).data.requests.find((r) => r.member_id === joiner.member.id);
+    await lead.as(`/projects/${projectId}/requests/${req.id}`, { method: "POST", body: { decision: "accept", role: "member" } });
+    const seen = (await joiner.as(`/canvases?project=${projectId}`)).data;
+    expect(seen.enabled && seen.canvases.length === 1 && seen.canvases[0].id === onProject.data.id, "everyone on the project sees its canvas, and only that one");
+    expect((await joiner.as(`/canvases/${onProject.data.id}/items`, { method: "POST", body: { box: "jobs", body: "Plan the week" } })).status === 201, "and can add to it");
+    expect((await joiner.as(`/canvases/${cid}/items`, { method: "POST", body: { box: "jobs", body: "x" } })).status === 404, "but not to the team's own canvases");
+    const plain = (await (await join("Plain lead", { maker: true })).as("/projects", { method: "POST", body: { title: `Plain ${run}` } })).data.id;
+    expect((await lead.as("/canvases", { method: "POST", body: { teamId, projectId: plain, segment: "x" } })).status === 400, "only on projects this team runs");
+  },
+
   async "review-fixes"() {
     // sign-in links: opening one (as a mail scanner would) spends nothing; the button on the page does the work
     const m = await join("Scanned");
@@ -445,6 +498,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
  * Deletes what this run made, so test members never pile up in the local database. Every name, title and wave
  * this script creates ends in the run tag. Local only: it never runs against a deployed site.
  */
+/** runs SQL on the local database; the smoke tests never touch a deployed one this way */
+function localSql(sql) {
+  if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("localSql is local only");
+  execFileSync("npx", ["wrangler", "d1", "execute", "creative-dev-portfolio", "--local", "--command", sql], { stdio: "ignore" });
+}
+
 function cleanUp() {
   if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE)) return;
   const sql = [

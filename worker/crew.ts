@@ -9,6 +9,7 @@ import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type The
 import { health, type MemberRow } from "../src/crew/logic/health";
 import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
 import { acceptInvite, handleTeams, invitePage } from "./crew-teams";
+import { handleCanvas } from "./crew-canvas";
 import { handleProjects, listProjects, projectHealth, teamProject, teamProjects, teamSetLead } from "./crew-projects";
 import { confirmMail, devMail, mailReady, sendMail, signinMail, type Mail, type MailEnv } from "./crew-mail";
 import { canSendMore, LINK_MINUTES, linkExpiry, linkUsable } from "../src/crew/logic/signin";
@@ -61,6 +62,8 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
   const me = await member(request, env);
   if (!me) return json({ error: "Join the crew first." }, 401);
 
+  const canvasReply = await handleCanvas(request, env, path, method, me);
+  if (canvasReply) return canvasReply;
   const projectReply = await handleProjects(request, env, path, method, me);
   if (projectReply) return projectReply;
   const teamReply = await handleTeams(request, env, path, method, me);

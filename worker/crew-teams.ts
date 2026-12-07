@@ -7,6 +7,7 @@ import { cookie, randomToken, sha256, tick, type Member } from "./crew";
 import { devMail, inviteMail, mailReady, sendMail, type MailEnv } from "./crew-mail";
 import { checkPost } from "../src/crew/logic/validate";
 import { suggestionById } from "../src/crew/logic/suggestions";
+import { hasTool } from "../src/crew/logic/canvas";
 import {
   canStartIdea, checkIdea, checkInvite, checkTeam, ideaStillNeeded, inviteExpiry, MAX_INVITES_PER_DAY, readPlan, teamTitle,
 } from "../src/crew/logic/teams";
@@ -16,7 +17,7 @@ const now = () => new Date().toISOString();
 const body = (request: Request) => request.json<Record<string, unknown>>().catch(() => null);
 const RUNNING = "('active', 'paused')";
 
-type Team = { id: string; name: string; about: string; theme: string; created_at: string };
+type Team = { id: string; name: string; about: string; theme: string; tools?: string; created_at: string };
 type IdeaDb = {
   id: string; title: string; area: string; problem: string; source_label: string; source_url: string; description: string;
   plan: string; project_id: string | null; created_by: string | null; updated_at: string;
@@ -75,7 +76,7 @@ export async function handleTeams(request: Request, env: MailEnv, path: string, 
   const role = await teamRole(env, teamId, me.id);
   // a team is private: to anyone outside it, it isn't there
   if (!role) return json({ error: "That team isn't here." }, 404);
-  const team = await env.DB.prepare("SELECT id, name, about, theme, created_at FROM crew_teams WHERE id = ?").bind(teamId).first<Team>();
+  const team = await env.DB.prepare("SELECT id, name, about, theme, tools, created_at FROM crew_teams WHERE id = ?").bind(teamId).first<Team>();
   if (!team) return json({ error: "That team isn't here." }, 404);
 
   if (rest === "" && method === "GET") return json(await teamView(env, team, role));
@@ -228,7 +229,7 @@ async function teamView(env: Env, team: Team, role: string) {
     teamPosts(env, team.id),
   ]);
   return {
-    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name) },
+    team: { ...team, theme: readTheme(team.theme), title: teamTitle(team.name), canvas: hasTool(team.tools, "vpc") },
     role,
     members: members.results,
     invites: invites.results,

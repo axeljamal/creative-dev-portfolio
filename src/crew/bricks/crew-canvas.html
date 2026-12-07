@@ -1,0 +1,206 @@
+<template>
+  <section class="card canvas-tool" :if="state.enabled">
+    <h3>Value Proposition Canvas</h3>
+    <p class="purpose">${state.mode === 'team' ? 'A tool this team uses on top of the design thinking stages. Canvases without a project stay inside the team; one on a project is seen by everyone on it.' : 'A tool the team running this project uses on top of the stages. Everyone on the project sees it and can add to it.'} One canvas is one customer group: what they are trying to do, what gets in the way and what they want, then what the project offers for each.</p>
+    <details class="tips">
+      <summary>How to fill it in</summary>
+      <ul><li :for="tip in state.tips">${tip}</li></ul>
+      <p class="quiet">Following <a :href="state.guide.url" rel="noopener" target="_blank">${state.guide.label}</a>.</p>
+    </details>
+
+    <p class="quiet" :if="!state.canvases.length">No canvases yet. Start one for the customer group you know best.</p>
+
+    <article class="vpc" :for="c in state.canvases">
+      <header class="vpc-head">
+        <h4>${c.segment}</h4>
+        <span class="quiet" :if="state.mode === 'team'">${c.project_title ? 'on ' + c.project_title : 'team only'}</span>
+        <p class="fit" role="status">${c.fitText}</p>
+        <ul class="open" :if="c.fit.open.length"><li :for="o in c.fit.open">Not answered yet: ${o.body}</li></ul>
+      </header>
+      <div class="sides">
+        <div class="side" :for="sd in c.sides">
+          <h5>${sd.label}</h5>
+          <div class="box" :for="bx in sd.boxes">
+            <h6>${bx.label}</h6>
+            <ul class="items">
+              <li :for="it in bx.items" :class="it.top ? 'top' : ''">
+                <span>${it.body}</span>
+                <span class="answers quiet" :if="it.answersText">answers: ${it.answersText}</span>
+                <span class="acts">
+                  <button class="ghost small" type="button" :if="bx.rankable" :value="c.id + ':' + it.id" :aria-pressed="it.top ? 'true' : 'false'" @click="toggleTop">${it.top ? '★ Matters most' : '☆ Matters most'}</button>
+                  <button class="ghost small" type="button" :value="c.id + ':' + it.id" :aria-label="'Take off: ' + it.body" @click="removeItem">×</button>
+                </span>
+              </li>
+            </ul>
+            <form class="add" @submit="addItem">
+              <input type="hidden" name="cid" :value="c.id">
+              <input type="hidden" name="box" :value="bx.key">
+              <label class="field"><span class="sr">Add to ${bx.label}</span>
+                <textarea name="body" rows="3" maxlength="300" required :placeholder="bx.prompt"></textarea>
+              </label>
+              <label class="pick" :if="bx.answerKind">Answers which ${bx.answerKind}?
+                <select name="answers">
+                  <option value="">Not linked yet</option>
+                  <option :for="t in bx.targets" :value="t.id">${t.body}</option>
+                </select>
+              </label>
+              <button class="small" type="submit" :disabled="state.busy">Add</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <button class="ghost small" type="button" :value="c.id" @click="removeCanvas">${state.confirmDelete === c.id ? 'Press again to delete this canvas' : 'Delete canvas'}</button>
+    </article>
+
+    <form class="new" @submit="addCanvas">
+      <h4>Start a canvas</h4>
+      <label>Customer group <span class="hint">one group with the same jobs, e.g. “independent café owners in Brighton”</span>
+        <input type="text" name="segment" maxlength="120" required>
+      </label>
+      <label :if="state.mode === 'team' && state.projects.length">Where it sits
+        <select name="projectId">
+          <option value="">The team only</option>
+          <option :for="p in state.projects" :value="p.id">On ${p.title}</option>
+        </select>
+      </label>
+      <button type="submit" :disabled="state.busy">Start the canvas</button>
+    </form>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+  </section>
+</template>
+
+<script>
+  import { api } from "../api.js";
+  import { BOXES, ANSWERS, CANVAS_GUIDE, CANVAS_TIPS } from "../logic/canvas.ts";
+
+  // where this canvas sits: #/teams/<id> (the team's page) or #/projects/<id> (a project the team runs)
+  const place = () => {
+    const [route, id] = location.hash.replace(/^#\/?/, "").split("?")[0].split("/");
+    return { mode: route === "teams" ? "team" : "project", id: id ?? "" };
+  };
+  const SIDES = [
+    { key: "value", label: "Value map: what we offer" },
+    { key: "customer", label: "Customer profile: what we observe" },
+  ];
+
+  function shape(c) {
+    const byId = Object.fromEntries(c.items.map((i) => [i.id, i]));
+    const sides = SIDES.map((sd) => ({
+      label: sd.label,
+      boxes: BOXES.filter((b) => b.side === sd.key).map((b) => ({
+        key: b.key, label: b.label, prompt: b.prompt,
+        rankable: b.key === "pains" || b.key === "gains",
+        answerKind: ANSWERS[b.key] === "pains" ? "pain" : ANSWERS[b.key] === "gains" ? "gain" : "",
+        targets: ANSWERS[b.key] ? c.items.filter((i) => i.box === ANSWERS[b.key]) : [],
+        items: c.items.filter((i) => i.box === b.key).map((i) => ({ ...i, answersText: i.answers ? byId[i.answers]?.body ?? "" : "" })),
+      })),
+    }));
+    const f = c.fit;
+    const fitText = !f.top
+      ? "Fit: mark the pains and gains that matter most, then link what answers them."
+      : `Fit: ${f.answered} of the ${f.top} pains and gains that matter most have something answering them.`;
+    return { ...c, sides, fitText };
+  }
+
+  export default class extends Lego {
+    state = {
+      enabled: false, mode: "team", teamId: "", projectId: "", projects: [], canvases: [], tips: CANVAS_TIPS, guide: CANVAS_GUIDE,
+      busy: false, error: "", confirmDelete: "",
+    };
+
+    connected() {
+      this.onHash = () => this.load();
+      window.addEventListener("hashchange", this.onHash);
+      this.load();
+    }
+    disconnected() {
+      window.removeEventListener("hashchange", this.onHash);
+    }
+
+    async load() {
+      const at = place();
+      if (!at.id) return;
+      try {
+        const d = await (at.mode === "team" ? api.canvas.forTeam(at.id) : api.canvas.forProject(at.id));
+        if (!d.enabled) return this.render({ enabled: false });
+        this.render({
+          enabled: true, mode: at.mode, teamId: d.teamId, projectId: d.projectId ?? "", projects: d.projects ?? [],
+          canvases: d.canvases.map(shape),
+        });
+      } catch {
+        this.render({ enabled: false });
+      }
+    }
+
+    async run(fn) {
+      this.render({ busy: true, error: "" });
+      try {
+        await fn();
+        await this.load();
+        this.render({ busy: false });
+        return true;
+      } catch (err) {
+        this.render({ busy: false, error: err.message });
+        return false;
+      }
+    }
+
+    async addCanvas(event) {
+      event.preventDefault();
+      const form = event.target, f = new FormData(form);
+      const projectId = this.state.mode === "project" ? this.state.projectId : f.get("projectId") || null;
+      if (await this.run(() => api.canvas.create({ teamId: this.state.teamId, projectId, segment: f.get("segment") }))) form.reset();
+    }
+
+    async addItem(event) {
+      event.preventDefault();
+      const form = event.target, f = new FormData(form);
+      const ok = await this.run(() => api.canvas.addItem(f.get("cid"), { box: f.get("box"), body: f.get("body"), answers: f.get("answers") || null }));
+      if (ok) form.reset();
+    }
+
+    toggleTop(event) {
+      const [cid, iid] = event.currentTarget.value.split(":");
+      const pressed = event.currentTarget.getAttribute("aria-pressed") === "true";
+      this.run(() => api.canvas.updateItem(cid, iid, { top: !pressed }));
+    }
+
+    removeItem(event) {
+      const [cid, iid] = event.currentTarget.value.split(":");
+      this.run(() => api.canvas.removeItem(cid, iid));
+    }
+
+    removeCanvas(event) {
+      const cid = event.currentTarget.value;
+      if (this.state.confirmDelete !== cid) return this.render({ confirmDelete: cid });
+      this.render({ confirmDelete: "" });
+      this.run(() => api.canvas.remove(cid));
+    }
+  }
+</script>
+
+<style>
+  .tips { margin: 0 0 16px; }
+  .tips summary { cursor: pointer; font-weight: 700; }
+  .tips ul { padding-left: 20px; }
+  .vpc { padding: 16px 0; border-top: 2px solid var(--ink); }
+  .vpc-head h4 { display: inline; margin: 0 8px 0 0; font-size: 20px; }
+  .fit { font-weight: 600; margin: 6px 0; }
+  .open { margin: 0 0 8px; padding-left: 20px; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 12px 0; }
+  .side { border: var(--edge); border-radius: 14px; padding: 12px; background: var(--glass, #fff); }
+  .side h5 { font: 700 13px/1.3 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 8px; }
+  .box { padding: 8px 0; border-top: 1px solid var(--line); }
+  .box:first-of-type { border-top: 0; }
+  .box h6 { font: 700 17px/1.3 var(--serif); margin: 0 0 6px; }
+  .items { list-style: none; padding: 0; margin: 0 0 8px; }
+  .items li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 8px; border-radius: 8px; }
+  .items li.top { background: var(--mist); font-weight: 600; }
+  .items .answers { flex-basis: 100%; font-size: 14px; font-weight: 400; }
+  .acts { margin-left: auto; display: flex; gap: 4px; }
+  .add textarea { min-height: 0; }
+  .add .field { margin: 0 0 6px; }
+  .pick { font-weight: 400; font-size: 15px; }
+  .new { margin-top: 16px; padding-top: 16px; border-top: 2px solid var(--ink); }
+  @media (max-width: 760px) { .sides { grid-template-columns: 1fr; } }
+</style>

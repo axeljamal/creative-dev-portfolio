@@ -36,6 +36,15 @@ export const api = {
   now: () => call("/now"),
   feedback: (waveId, body) => call(`/waves/${waveId}/feedback`, { method: "POST", body }),
   myWork: () => call("/me/work"),
+  canvas: {
+    forTeam: (teamId) => call(`/canvases?team=${encodeURIComponent(teamId)}`),
+    forProject: (projectId) => call(`/canvases?project=${encodeURIComponent(projectId)}`),
+    create: (body) => call("/canvases", { method: "POST", body }),
+    remove: (cid) => call(`/canvases/${cid}`, { method: "DELETE" }),
+    addItem: (cid, body) => call(`/canvases/${cid}/items`, { method: "POST", body }),
+    updateItem: (cid, iid, body) => call(`/canvases/${cid}/items/${iid}`, { method: "PATCH", body }),
+    removeItem: (cid, iid) => call(`/canvases/${cid}/items/${iid}`, { method: "DELETE" }),
+  },
   teams: {
     list: () => call("/teams"),
     create: (body) => call("/teams", { method: "POST", body }),
