@@ -16,6 +16,8 @@
       </div>
     </header>
 
+    <crew-chat :if="state.d.team.chat"></crew-chat>
+
     <section class="card">
       <h3>The crew</h3>
       <p class="purpose">Who is in the team. Everyone here is on every project the team runs.</p>
@@ -60,8 +62,6 @@
       </ul>
       <p class="error" role="alert" :if="state.takeError">${state.takeError}</p>
     </section>
-
-    <crew-chat :if="state.d.team.chat"></crew-chat>
 
     <crew-canvas :if="state.d.team.canvas"></crew-canvas>
 
