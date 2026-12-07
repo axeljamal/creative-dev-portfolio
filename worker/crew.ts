@@ -3,7 +3,7 @@
 // quests, post on the deck, leave playtest feedback and report anything unkind. They can leave and take their data.
 // Team (behind requireAdmin, like the inbox): health numbers, a one-page brief per playtest wave, the report queue.
 import { requireAdmin } from "./access";
-import { canSelfReport, isActivated, QUESTS, type QuestKey } from "../src/crew/logic/quests";
+import { canSelfReport, isActivated, questsFor, type QuestKey } from "../src/crew/logic/quests";
 import { checkFeedback, checkJoin, checkPost, checkReport } from "../src/crew/logic/validate";
 import { keywordTheme, parseModelTag, scoreMood, TAG_PROMPT, type Mood, type Theme } from "../src/crew/logic/tagging";
 import { health, type MemberRow } from "../src/crew/logic/health";
@@ -14,7 +14,10 @@ const COOKIE = "crew";
 const json = (data: unknown, status = 200, headers?: HeadersInit) => Response.json(data, { status, headers });
 const now = () => new Date().toISOString();
 
-type Member = { id: string; display_name: string; role: string; activated_at: string | null; created_at: string; is_demo: number };
+export type Member = {
+  id: string; display_name: string; role: string; activated_at: string | null; created_at: string; is_demo: number;
+  is_player: number; is_maker: number;
+};
 type VerifyHuman = (token: string, ip: string | null) => Promise<boolean>;
 
 export async function handleCrew(request: Request, env: Env, pathname: string, verifyHuman: VerifyHuman) {
@@ -38,19 +41,19 @@ export async function handleCrew(request: Request, env: Env, pathname: string, v
 
   if (path === "/me" && method === "GET") {
     await env.DB.prepare("UPDATE crew_members SET last_seen_at = ? WHERE id = ?").bind(now(), me.id).run();
-    return json({ member: publicMember(me), quests: await questsDone(env, me.id), myFeedback: await myFeedback(env, me.id) });
+    return json({ member: publicMember(me), quests: await questsDone(env, me), myFeedback: await myFeedback(env, me.id) });
   }
   if (path.startsWith("/quests/") && method === "POST") {
     const key = path.slice("/quests/".length);
     if (!canSelfReport(key)) return json({ error: "That quest ticks itself." }, 400);
-    return json({ quests: await tick(env, me.id, key) });
+    return json({ quests: await tick(env, me, key) });
   }
   if (path === "/deck" && method === "POST") {
     const body = await request.json<Record<string, unknown>>().catch(() => null);
     const post = checkPost(body);
     if (!post.ok) return json({ error: post.error }, 400);
     await env.DB.prepare("INSERT INTO crew_posts (id, member_id, body) VALUES (?, ?, ?)").bind(crypto.randomUUID(), me.id, post.value).run();
-    return json({ posts: await deck(env), quests: await tick(env, me.id, "hello") }, 201);
+    return json({ posts: await deck(env), quests: await tick(env, me, "hello") }, 201);
   }
   const waveId = path.match(/^\/waves\/([\w-]+)\/feedback$/)?.[1];
   if (waveId && method === "POST") return feedback(request, env, me, waveId);
@@ -76,8 +79,10 @@ async function join(request: Request, env: Env, verifyHuman: VerifyHuman) {
   const id = crypto.randomUUID();
   const token = randomToken();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO crew_members (id, display_name, email, plays, hangouts, would_build, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, j.displayName, j.email, j.plays, JSON.stringify(j.hangouts), j.wouldBuild, now()),
+    env.DB.prepare(
+      `INSERT INTO crew_members (id, display_name, email, plays, hangouts, would_build, is_player, is_maker, skills, wants, last_seen_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, j.displayName, j.email, j.plays, JSON.stringify(j.hangouts), j.wouldBuild, j.isPlayer ? 1 : 0, j.isMaker ? 1 : 0, j.skills, j.wants, now()),
     env.DB.prepare("INSERT INTO crew_sessions (token_hash, member_id) VALUES (?, ?)").bind(await sha256(token), id),
   ]);
   return json({ ok: true }, 201, { "Set-Cookie": cookie(token, 60 * 60 * 24 * 365) });
@@ -87,27 +92,27 @@ async function member(request: Request, env: Env): Promise<Member | null> {
   const token = request.headers.get("Cookie")?.match(/(?:^|;\s*)crew=([\w-]+)/)?.[1];
   if (!token) return null;
   return env.DB.prepare(
-    `SELECT m.id, m.display_name, m.role, m.activated_at, m.created_at, m.is_demo FROM crew_sessions s
+    `SELECT m.id, m.display_name, m.role, m.activated_at, m.created_at, m.is_demo, m.is_player, m.is_maker FROM crew_sessions s
      JOIN crew_members m ON m.id = s.member_id WHERE s.token_hash = ? AND m.removed_at IS NULL`,
   ).bind(await sha256(token)).first<Member>();
 }
 
 const publicMember = (m: Member) => ({ id: m.id, displayName: m.display_name, role: m.role, activated: !!m.activated_at, joined: m.created_at });
 
-async function questsDone(env: Env, memberId: string) {
-  const { results } = await env.DB.prepare("SELECT quest FROM crew_quests WHERE member_id = ?").bind(memberId).all<{ quest: string }>();
+async function questsDone(env: Env, me: Member) {
+  const { results } = await env.DB.prepare("SELECT quest FROM crew_quests WHERE member_id = ?").bind(me.id).all<{ quest: string }>();
   const done = new Set(results.map((r) => r.quest));
-  return QUESTS.map((q) => ({ ...q, done: done.has(q.key) }));
+  return questsFor(me).map((q) => ({ ...q, done: done.has(q.key) }));
 }
 
-/** ticks a quest, and marks the member activated once every quest is done */
-async function tick(env: Env, memberId: string, key: QuestKey) {
-  await env.DB.prepare("INSERT OR IGNORE INTO crew_quests (member_id, quest) VALUES (?, ?)").bind(memberId, key).run();
-  const quests = await questsDone(env, memberId);
-  if (isActivated(quests.filter((q) => q.done).map((q) => q.key))) {
-    await env.DB.prepare("UPDATE crew_members SET activated_at = COALESCE(activated_at, ?) WHERE id = ?").bind(now(), memberId).run();
+/** ticks a quest, and marks the member activated once one of their tracks is done; activation is never taken back */
+export async function tick(env: Env, me: Member, key: QuestKey) {
+  await env.DB.prepare("INSERT OR IGNORE INTO crew_quests (member_id, quest) VALUES (?, ?)").bind(me.id, key).run();
+  const { results } = await env.DB.prepare("SELECT quest FROM crew_quests WHERE member_id = ?").bind(me.id).all<{ quest: string }>();
+  if (isActivated(results.map((r) => r.quest), me)) {
+    await env.DB.prepare("UPDATE crew_members SET activated_at = COALESCE(activated_at, ?) WHERE id = ?").bind(now(), me.id).run();
   }
-  return quests;
+  return questsDone(env, me);
 }
 
 async function deck(env: Env) {
@@ -143,7 +148,7 @@ async function feedback(request: Request, env: Env, me: Member, waveId: string) 
     "INSERT OR IGNORE INTO crew_feedback (id, wave_id, member_id, score, liked, blocked, theme, mood, tagged_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'keywords')",
   ).bind(crypto.randomUUID(), waveId, me.id, score, liked, blocked, keywordTheme(liked, blocked), scoreMood(score, blocked)).run();
   if (!result.meta.changes) return json({ error: "You've already given feedback on this build. Thank you!" }, 409);
-  return json({ quests: await tick(env, me.id, "feedback") }, 201);
+  return json({ quests: await tick(env, me, "feedback") }, 201);
 }
 
 async function report(request: Request, env: Env, me: Member) {
@@ -167,7 +172,7 @@ async function team(request: Request, env: Env, path: string, method: string) {
 
   if (path === "/health" && method === "GET") {
     const [members, fb, reports, places] = await Promise.all([
-      env.DB.prepare("SELECT created_at, last_seen_at, activated_at FROM crew_members WHERE is_demo = ? AND removed_at IS NULL").bind(demo).all<MemberRow>(),
+      env.DB.prepare("SELECT created_at, last_seen_at, activated_at, is_player, is_maker FROM crew_members WHERE is_demo = ? AND removed_at IS NULL").bind(demo).all<MemberRow>(),
       env.DB.prepare("SELECT member_id FROM crew_feedback WHERE is_demo = ?").bind(demo).all<{ member_id: string }>(),
       env.DB.prepare("SELECT status FROM crew_reports WHERE is_demo = ?").bind(demo).all<{ status: string }>(),
       env.DB.prepare("SELECT hangouts FROM crew_members WHERE is_demo = ? AND removed_at IS NULL").bind(demo).all<{ hangouts: string }>(),

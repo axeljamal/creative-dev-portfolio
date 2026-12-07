@@ -1,14 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { canSelfReport, isActivated } from "./quests";
+import { canSelfReport, isActivated, questsFor } from "./quests";
 import { checkFeedback, checkJoin, checkPost, checkReport } from "./validate";
 import { keywordTheme, parseModelTag, scoreMood } from "./tagging";
 import { health } from "./health";
 import { quote, waveBrief, type TaggedFeedback } from "./brief";
 
 describe("quests", () => {
-  it("activates only when every welcome quest is done", () => {
-    expect(isActivated(["hello", "build"])).toBe(false);
-    expect(isActivated(["feedback", "build", "hello"])).toBe(true);
+  const player = { is_player: true, is_maker: false };
+  const maker = { is_player: false, is_maker: true };
+  const both = { is_player: true, is_maker: true };
+  it("activates a player only when every player quest is done", () => {
+    expect(isActivated(["hello", "build"], player)).toBe(false);
+    expect(isActivated(["feedback", "build", "hello"], player)).toBe(true);
+  });
+  it("activates a maker who said hello, joined a project and added something", () => {
+    expect(isActivated(["hello", "join_project", "contribute"], maker)).toBe(true);
+    expect(isActivated(["hello", "join_project"], maker)).toBe(false);
+  });
+  it("doesn't count maker quests for a player-only member", () => {
+    expect(isActivated(["hello", "join_project", "contribute"], player)).toBe(false);
+  });
+  it("activates someone on both tracks when either track is done", () => {
+    expect(isActivated(["hello", "join_project", "contribute"], both)).toBe(true);
+    expect(isActivated(["hello", "build", "feedback"], both)).toBe(true);
+  });
+  it("shows each member only the quests for their tracks", () => {
+    expect(questsFor(player).map((q) => q.key)).toEqual(["hello", "build", "feedback"]);
+    expect(questsFor(maker).map((q) => q.key)).toEqual(["hello", "join_project", "contribute"]);
+    expect(questsFor(both).map((q) => q.key)).toEqual(["hello", "build", "feedback", "join_project", "contribute"]);
   });
   it("lets members tick only the build quest themselves", () => {
     expect(canSelfReport("build")).toBe(true);
@@ -100,7 +119,18 @@ describe("health", () => {
       feedbackPerTester: 1.5,
       openReports: 1,
       reportsPer100: 50,
+      players: 4,
+      playersActivated: 2,
+      makers: 0,
+      makersActivated: 0,
     });
+  });
+  it("counts players and makers separately, someone on both in each", () => {
+    const mixed = [
+      { created_at: "2026-11-01T10:00:00Z", last_seen_at: null, activated_at: "2026-11-02T10:00:00Z", is_player: 1, is_maker: 1 },
+      { created_at: "2026-11-01T10:00:00Z", last_seen_at: null, activated_at: null, is_player: 0, is_maker: 1 },
+    ];
+    expect(health(mixed, [], [], now)).toMatchObject({ players: 1, playersActivated: 1, makers: 2, makersActivated: 1 });
   });
   it("leaves rates empty rather than dividing by zero", () => {
     expect(health([], [], [], now)).toMatchObject({ activationRate: null, returnRate7d: null, feedbackPerTester: null, reportsPer100: null });
