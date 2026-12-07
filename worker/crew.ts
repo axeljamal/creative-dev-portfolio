@@ -237,7 +237,8 @@ async function linkPage(env: MailEnv, token: string) {
 <style>body{font:18px/1.5 system-ui,sans-serif;background:#dff0fb;color:#1b1b1b;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}main{background:#fff;border:3px solid #1b1b1b;border-radius:16px;box-shadow:0 5px 0 #1b1b1b;padding:28px;max-width:420px}h1{margin:0 0 16px;font-size:26px}button{font:700 18px system-ui,sans-serif;background:#ffd400;border:3px solid #1b1b1b;border-radius:12px;padding:12px 20px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #0057d9;outline-offset:3px}a{color:#0047b3}</style></head>
 <body><main><h1>${title}</h1>${body}</main></body></html>`;
   return new Response(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" },
+    // same-origin, not no-referrer: with no-referrer browsers send "Origin: null" on the form post and the button fails
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "same-origin", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" },
   });
 }
 
