@@ -254,6 +254,33 @@ const sections = {
     expect(again.status === 409 && again.data.projectId === firstId, "a second start points to the project under way");
   },
 
+  async "open-projects"() {
+    // the six suggested projects are real, open projects with no lead yet
+    const { projects } = (await pub("/projects")).data;
+    const open = projects.filter((p) => p.id.startsWith("sug-"));
+    expect(open.length === 6 && open.every((p) => !p.is_demo && p.suggestion_id === p.id.slice(4)), "the six suggested projects are on the public board");
+    expect(!projects.some((p) => p.is_demo), "no sample projects on the board");
+    const leaderless = open.find((p) => p.members === 0);
+    if (leaderless) {
+      const player = await join("Player only");
+      const asked = await player.as(`/projects/${leaderless.id}/requests`, { method: "POST", body: { role: "member" } });
+      expect(asked.status === 403, "someone who doesn't make projects can't take the lead");
+      const first = await join("First maker", { maker: true });
+      const r = await first.as(`/projects/${leaderless.id}/requests`, { method: "POST", body: { role: "interviewer" } });
+      const view = (await first.as(`/projects/${leaderless.id}`)).data;
+      expect(r.status === 201 && r.data.lead === true && view.role === "lead", "the first maker to join a project with no lead leads it");
+      const second = await join("Second maker", { maker: true });
+      const r2 = await second.as(`/projects/${leaderless.id}/requests`, { method: "POST", body: { role: "interviewer" } });
+      expect(r2.status === 201 && !r2.data.lead, "the next one asks the lead as usual");
+    }
+    // a team adds to any stage: a note files under its own stage
+    const lead = await join("Any stage", { maker: true });
+    const { data: made } = await lead.as("/projects", { method: "POST", body: { title: `Any stage ${run}` } });
+    const idea = await lead.as(`/projects/${made.id}/items`, { method: "POST", body: { kind: "idea", body: "An early idea" } });
+    const items = (await lead.as(`/projects/${made.id}`)).data.items;
+    expect(idea.status === 201 && items.find((i) => i.id === idea.data.id)?.stage === "ideate", "an idea added at Empathise is filed under Ideate");
+  },
+
   async "review-fixes"() {
     // sign-in links: opening one (as a mail scanner would) spends nothing; the button on the page does the work
     const m = await join("Scanned");

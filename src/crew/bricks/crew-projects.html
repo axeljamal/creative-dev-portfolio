@@ -5,39 +5,32 @@
   <p class="lead">Small teams from the crew work through six stages of design thinking with people who live here, from listening to handing something over.</p>
 
   <section class="suggested" aria-labelledby="suggested-heading">
-    <h3 id="suggested-heading">Suggested projects</h3>
-    <p class="quiet">Real problems in Brighton and Hove, from published figures. Each one is shown at a different stage, so you can see what that stage looks like.</p>
+    <h3 id="suggested-heading">Projects to join</h3>
+    <p class="quiet">Six real problems in Brighton and Hove, from published figures. Each project has a description, a plan for every stage and a list of the data still to find. The first maker to join one leads it.</p>
     <ol class="tiles">
       <li class="card tile" :for="s in state.suggestions">
-        <p class="meta"><span class="tag gold">${s.stageNo}. ${this.stageLabel(s.stage)}</span></p>
-        <h4>${s.title}</h4>
+        <p class="meta">
+          <span class="tag gold" :if="s.running">At ${this.stageLabel(s.running.stage)}</span>
+          <span class="tag" :if="s.running && !s.running.members">No lead yet</span>
+        </p>
+        <h4><a :href="s.running ? '#/projects/' + s.running.id : '#/projects'">${s.title}</a></h4>
         <p class="quiet">${s.area}</p>
         <p>${s.problem}</p>
         <p class="source">Source: <a :href="s.source.url" target="_blank" rel="noopener">${s.source.label}</a></p>
-        <p class="stage-eg"><b>At ${this.stageLabel(s.stage)}:</b> ${s.example}</p>
         <p><b>With:</b> ${s.whoFor}</p>
-        <details>
-          <summary>What it comes with, and what you'll add</summary>
-          <p>Starting it fills in the title, goal, problem, source, area and a level of say: ${s.participation}.</p>
-          <p><b>Local groups to approach:</b> ${s.partners.join('; ')}</p>
-          <p><b>You'll still add:</b></p>
-          <ul><li :for="n in s.toAdd">${n}</li></ul>
-        </details>
-        <p class="under-way" :if="s.running"><b>Under way:</b> <a :href="'#/projects/' + s.running.id">${s.running.title}</a>, ${s.running.members === 1 ? '1 person' : s.running.members + ' people'}</p>
-        <a class="btn small" :if="s.running" :href="'#/projects/' + s.running.id">See it and ask to join</a>
-        <button class="ghost small" :if="!s.running && state.member && state.member.isMaker" :value="s.id" @click="startFrom">Start this project</button>
-        <p class="quiet" :if="!s.running && state.member && !state.member.isMaker"><a href="#/me">Turn on “I make projects”</a> to start it.</p>
+        <p class="under-way" :if="s.running && s.running.members">${s.running.members === 1 ? '1 person' : s.running.members + ' people'} on the team</p>
+        <a class="btn small" :if="s.running" :href="'#/projects/' + s.running.id">${s.running.members ? 'Open the project' : 'Open it and lead it'}</a>
       </li>
     </ol>
   </section>
 
-  <h3 class="list-head" :if="state.projects.length">Projects under way</h3>
+  <h3 class="list-head" :if="state.others.length">Other projects</h3>
   <p class="quiet" :if="state.loading">Opening the project board…</p>
   <p class="error" role="alert" :if="state.error">${state.error}</p>
-  <p class="card" :if="!state.loading && !state.projects.length">No projects yet. ${state.member && state.member.isMaker ? 'Start the first one below.' : ''}</p>
+  <p class="card" :if="false">No projects yet. ${state.member && state.member.isMaker ? 'Start the first one below.' : ''}</p>
 
   <ul class="tiles">
-    <li class="card tile" :for="p in state.projects">
+    <li class="card tile" :for="p in state.others">
       <p class="meta">
         <span class="tag gold">${this.stageLabel(p.stage)}</span>
         <span class="tag" :if="p.status !== 'active'">${p.status}</span>
@@ -109,25 +102,29 @@
   import { subscribe } from "../store.js";
   import { api, ago } from "../api.js";
   import { stageOf, STAGES } from "../project.js";
-  import { SUGGESTIONS, stillNeeded } from "../logic/suggestions.ts";
+  import { SUGGESTIONS } from "../logic/suggestions.ts";
 
-  const blank = { hill: "x", host_name: "", safeguarding_lead_id: null, facilitators_checked: 0 };
+  /** projects not already shown on a suggested-project card */
+  const others = (projects, cards) => projects.filter((p) => !cards.some((c) => c.running && c.running.id === p.id));
+
   /** suggestion cards, each with what a team still adds and the project under way, if someone started it */
   const suggested = (projects) =>
     SUGGESTIONS.map((s) => ({
       ...s,
       stageNo: STAGES.findIndex((st) => st.key === s.stage) + 1,
-      toAdd: stillNeeded({ project: blank, roles: ["lead"], participants: 0, suggestion: s }).filter((n) => !n.done).map((n) => n.label),
-      running: projects.find((p) => p.suggestion_id === s.id && (p.status === "active" || p.status === "paused")) ?? null,
+      running:
+        projects.find((p) => p.id === `sug-${s.id}` && (p.status === "active" || p.status === "paused")) ??
+        projects.find((p) => p.suggestion_id === s.id && (p.status === "active" || p.status === "paused")) ??
+        null,
     }));
 
   export default class extends Lego {
-    state = { loaded: false, loading: true, member: null, projects: [], error: "", starting: false, busy: false, formError: "", participation: "consult", suggestions: suggested([]), suggestionId: "" };
+    state = { loaded: false, loading: true, member: null, projects: [], error: "", starting: false, busy: false, formError: "", participation: "consult", suggestions: suggested([]), others: [], suggestionId: "" };
 
     connected() {
       this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
       api.projects.list()
-        .then(({ projects }) => this.render({ projects, suggestions: suggested(projects), loading: false }))
+        .then(({ projects }) => { const cards = suggested(projects); this.render({ projects, suggestions: cards, others: others(projects, cards), loading: false }); })
         .catch((err) => this.render({ loading: false, error: err.message }));
     }
     disconnected() {
@@ -141,17 +138,6 @@
     }
     openStart() {
       this.render({ starting: true, formError: "", suggestionId: "" });
-      this.document.querySelector("input[name=title]")?.focus();
-    }
-    /** opens the start form filled in from a suggestion; the maker can change anything before starting */
-    startFrom(event) {
-      const s = SUGGESTIONS.find((x) => x.id === event.currentTarget.value);
-      if (!s) return;
-      this.render({ starting: true, formError: "", suggestionId: s.id, participation: s.participation });
-      const set = (name, value) => { const el = this.document.querySelector(`[name=${name}]`); if (el) el.value = value; };
-      set("title", s.title); set("hill", s.hill); set("challenge", s.challenge); set("area", s.area);
-      const form = this.document.querySelector("form");
-      form?.scrollIntoView({ block: "start" });
       this.document.querySelector("input[name=title]")?.focus();
     }
     pickParticipation(event) {
@@ -170,7 +156,7 @@
       } catch (err) {
         this.render({ busy: false, formError: err.message });
         // someone started this suggestion meanwhile: show their project on the card
-        if (err.status === 409) api.projects.list().then(({ projects }) => this.render({ projects, suggestions: suggested(projects) })).catch(() => {});
+        if (err.status === 409) api.projects.list().then(({ projects }) => { const cards = suggested(projects); this.render({ projects, suggestions: cards, others: others(projects, cards) }); }).catch(() => {});
       }
     }
   }
@@ -190,8 +176,4 @@
   .under-way { background: #fff4c2; border-radius: 10px; padding: 8px 12px; }
   .under-way a { margin-left: 6px; }
   .from { font-weight: 600; }
-  details { margin: 0 0 12px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details ul { margin: 0 0 8px; padding-left: 20px; }
-  .stage-eg { background: var(--mist); border-radius: 10px; padding: 8px 12px; }
 </style>

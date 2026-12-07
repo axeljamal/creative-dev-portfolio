@@ -66,3 +66,24 @@ describe("still needed", () => {
     expect(keys).toContain("goal");
   });
 });
+
+describe("each suggested project is written and ready", () => {
+  it("has a description and a plan for every stage", () => {
+    for (const s of SUGGESTIONS) {
+      expect(s.description.length, s.id).toBeGreaterThan(80);
+      for (const st of STAGES) expect(s.plan[st.key]?.length, `${s.id} ${st.key}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("separates the figures we have from the data still needed, and says where to get it", () => {
+    for (const s of SUGGESTIONS) {
+      expect(s.have.length, s.id).toBeGreaterThanOrEqual(1);
+      for (const h of s.have) expect(h.source.url, `${s.id}: ${h.fact}`).toMatch(/^https:\/\//);
+      expect(s.needed.length, s.id).toBeGreaterThanOrEqual(2);
+      for (const n of s.needed) {
+        expect(n.what && n.how, `${s.id}: ${n.what}`).toBeTruthy();
+        if (n.where) expect(n.where.url).toMatch(/^https:\/\//);
+      }
+    }
+  });
+});

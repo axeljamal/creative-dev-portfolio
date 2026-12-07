@@ -4,7 +4,7 @@
 // A member only ever touches projects in their own world: demo members demo projects, real members real ones.
 import { tick, type Member } from "./crew";
 import {
-  canAddParticipant, canMove, canSee, exitHints, isStage, retainUntil, ROLES, STAGE_KEYS, stalled, votesLeft,
+  canAddParticipant, canMove, canSee, exitHints, isStage, retainUntil, ROLES, STAGE_KEYS, stageOfKind, stalled, votesLeft,
   type Role, type StageKey, type Viewer,
 } from "../src/crew/logic/projects";
 import { checkItem, checkJoinRequest, checkMove, checkParticipant, checkPlayback, checkProject } from "../src/crew/logic/validate";
@@ -249,6 +249,16 @@ async function askToJoin(request: Request, env: Env, project: Project, me: Membe
   if (project.status === "closed" || project.status === "done") return json({ error: "This project has finished." }, 409);
   const checked = checkJoinRequest(await body(request));
   if (!checked.ok) return json({ error: checked.error }, 400);
+  // an open project with no lead yet: the first maker to join leads it
+  if (!project.lead_id) {
+    if (!me.is_maker) return json({ error: "This project needs a lead first, and leads make projects. Turn on “I make projects” in your profile to lead it." }, 403);
+    const taken = await env.DB.prepare("UPDATE crew_projects SET lead_id = ?, status = 'active', updated_at = ? WHERE id = ? AND lead_id IS NULL")
+      .bind(me.id, now(), project.id).run();
+    if (taken.meta.changes) {
+      await env.DB.prepare("INSERT INTO crew_project_members (project_id, member_id, role) VALUES (?, ?, 'lead')").bind(project.id, me.id).run();
+      return json({ id: null, lead: true, quests: await tick(env, me, "join_project") }, 201);
+    }
+  }
   const id = crypto.randomUUID();
   try {
     await env.DB.prepare("INSERT INTO crew_join_requests (id, project_id, member_id, role, note, is_demo) VALUES (?, ?, ?, ?, ?, ?)")
@@ -349,7 +359,7 @@ async function addItem(request: Request, env: Env, project: Project, me: Member)
   await env.DB.batch([
     env.DB.prepare(
       "INSERT INTO crew_items (id, project_id, stage, kind, body, data, parent_id, participant_id, member_id, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(id, project.id, project.stage, it.kind, it.body, JSON.stringify(it.data), parentId, participantId, me.id, me.is_demo),
+    ).bind(id, project.id, stageOfKind(it.kind) ?? project.stage, it.kind, it.body, JSON.stringify(it.data), parentId, participantId, me.id, me.is_demo),
     ...links.map((l) => env.DB.prepare("INSERT OR IGNORE INTO crew_item_links (from_id, to_id) VALUES (?, ?)").bind(id, l)),
     touch(env, project.id),
   ]);

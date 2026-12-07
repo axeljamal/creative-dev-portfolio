@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAddParticipant, canMove, canSee, exitHints, retainUntil, stalled, STAGES, votesLeft } from "./projects";
+import { canAddParticipant, canMove, canSee, exitHints, retainUntil, stageOfKind, stalled, STAGES, votesLeft } from "./projects";
 import { checkItem, checkJoin, checkMove, checkProject, checkReport } from "./validate";
 
 const ev = (quadrant: string, source = "interview") => ({ kind: "evidence", data: { quadrant, source }, links: 0 });
@@ -113,5 +113,19 @@ describe("project validation", () => {
   it("lets members report project items and playbacks", () => {
     expect(checkReport({ targetType: "item", targetId: "abc", reason: "unkind" }).ok).toBe(true);
     expect(checkReport({ targetType: "playback", targetId: "abc", reason: "spam" }).ok).toBe(true);
+  });
+});
+
+describe("notes belong to their own stage", () => {
+  it("files each kind of note under the stage it belongs to, whatever stage the project is at", () => {
+    expect(stageOfKind("evidence")).toBe("empathise");
+    expect(stageOfKind("pov")).toBe("define");
+    expect(stageOfKind("hmw")).toBe("define");
+    expect(stageOfKind("idea")).toBe("ideate");
+    expect(stageOfKind("prototype")).toBe("prototype");
+    expect(stageOfKind("test_round")).toBe("test");
+    expect(stageOfKind("grid_note")).toBe("test");
+    expect(stageOfKind("finding")).toBe("test");
+    expect(stageOfKind("handover")).toBe("implement");
   });
 });

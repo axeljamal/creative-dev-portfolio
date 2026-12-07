@@ -1,5 +1,10 @@
 <template>
   <div :if="state.p">
+  <aside class="card plan" :if="state.plan.length" aria-label="Plan for this stage">
+    <h4>The plan at ${state.tabLabel}</h4>
+    <ol><li :for="step in state.plan">${step}</li></ol>
+    <p class="quiet" :if="state.isTeam && state.tab !== state.p.stage">The project is at ${state.nowLabel}. You can still add notes here.</p>
+  </aside>
   <p class="card notice" :if="!state.isTeam && (state.tab === 'empathise' || state.tab === 'test')">Ask to join to see resident evidence.</p>
   <p class="ok" role="status" :if="state.note">${state.note}</p>
   <p class="error" role="alert" :if="state.error">${state.error}</p>
@@ -302,12 +307,14 @@
 <script>
   import { subscribe, set } from "../store.js";
   import { api } from "../api.js";
-  import { subscribeProject, reloadProject, QUADRANTS, CELLS, HMW_CHECKS, CONSENT_GUIDE } from "../project.js";
+  import { subscribeProject, reloadProject, stageOf, QUADRANTS, CELLS, HMW_CHECKS, CONSENT_GUIDE } from "../project.js";
+  import { suggestionById } from "../logic/suggestions.ts";
 
   const lines = (v) => String(v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
   export default class extends Lego {
     state = {
+      plan: [], tabLabel: "", nowLabel: "",
       p: null, tab: "", isTeam: false, isLead: false, canAdd: false, me: "", wave: null,
       quads: [], participants: [], povs: [], hmws: [], evidence: [], ideaGroups: [], votesLeft: 3,
       prototypes: [], rounds: [], cells: [], findings: [], handovers: [], roundId: "", roundQuestions: [],
@@ -352,7 +359,10 @@
       });
       this.render({
         p, tab, isTeam, isLead, wave: ps.wave,
-        canAdd: isTeam && tab === p.stage && (p.status === "active" || p.status === "paused"),
+        // a team adds to any stage; each note is filed under the stage it belongs to
+        canAdd: isTeam && (p.status === "active" || p.status === "paused"),
+        plan: suggestionById(p.suggestion_id)?.plan[tab] ?? [],
+        tabLabel: stageOf(tab).label, nowLabel: stageOf(p.stage).label,
         participants: d.participants ?? [],
         quads: QUADRANTS.map(([key, label]) => ({ key, label, notes: evidence.filter((e) => e.data.quadrant === key) })),
         evidence,
@@ -493,6 +503,9 @@
   .row select, .row input[type="text"] { width: auto; flex: 1 1 140px; padding: 6px 10px; }
   .guide { background: var(--mist); }
   .notice { background: var(--mist); font-weight: 600; }
+  .plan { background: #fff4c2; }
+  .plan h4 { font: 700 18px/1.2 var(--serif); margin: 0 0 8px; }
+  .plan ol { margin: 0 0 6px; padding-left: 22px; }
   .preview { font-style: italic; color: var(--pearl-soft); }
   .pick { display: flex; margin: 0 0 8px; font-weight: 400; }
   fieldset .inline { display: flex; margin: 0 0 8px; }

@@ -117,3 +117,17 @@ export function retainUntil(endedAt: string | null, consentOn: string): string {
 const DAY = 86_400_000;
 export const stalled = (lastActivity: string, now: Date) => now.getTime() - Date.parse(lastActivity) > 14 * DAY;
 export const votesLeft = (used: number) => Math.max(0, 3 - used);
+
+/** the stage each kind of note belongs to, so a team can add to any stage, not only the one the project is at */
+const KIND_STAGE: Record<string, StageKey> = {
+  evidence: "empathise",
+  pov: "define",
+  hmw: "define",
+  idea: "ideate",
+  prototype: "prototype",
+  test_round: "test",
+  grid_note: "test",
+  finding: "test",
+  handover: "implement",
+};
+export const stageOfKind = (kind: string): StageKey | null => KIND_STAGE[kind] ?? null;

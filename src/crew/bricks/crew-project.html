@@ -20,15 +20,28 @@
     </header>
 
     <section class="card from-sug" :if="state.sug" aria-labelledby="sug-heading">
-      <h3 id="sug-heading">From a suggested project</h3>
+      <h3 id="sug-heading">About this project</h3>
+      <p>${state.sug.description}</p>
       <p><b>Who it's with:</b> ${state.sug.whoFor}</p>
-      <p><b>Where the figures come from:</b> <a :href="state.sug.source.url" target="_blank" rel="noopener">${state.sug.source.label}</a></p>
       <p><b>Local groups to approach:</b> ${state.sug.partners.join('; ')}</p>
+      <p class="lead-wanted" :if="!state.p.lead_id"><b>No lead yet.</b> The first maker to join leads it.</p>
+
+      <h4 :if="state.sug.have.length">What we know, with sources</h4>
+      <ul class="facts">
+        <li :for="known in state.sug.have">${known.fact} <a :href="known.source.url" target="_blank" rel="noopener">${known.source.label}</a></li>
+      </ul>
+
+      <h4 :if="state.sug.needed.length">Data we still need, and where to get it</h4>
+      <ul class="facts">
+        <li :for="n in state.sug.needed"><b>${n.what}</b> ${n.how} <a :if="n.where" :href="n.where ? n.where.url : ''" target="_blank" rel="noopener">${n.where ? n.where.label : ''}</a></li>
+      </ul>
+
       <h4>Still needed before you meet people</h4>
       <p class="quiet" :if="state.needLeft === 0">Everything is in place.</p>
       <ul class="hints">
         <li :for="n in state.needed" :class="n.done ? 'ok' : ''"><span aria-hidden="true">${n.done ? '✓' : '○'}</span> ${n.label}<span class="sr">${n.done ? ' (done)' : ' (still needed)'}</span><span class="how" :if="!n.done"> ${n.how}</span></li>
       </ul>
+      <p class="quiet">Each stage below has its plan and room for your notes. You can add to any stage, not only the one the project is at.</p>
     </section>
 
     <nav class="stages" aria-label="Stages">
@@ -97,7 +110,8 @@
 
         <section class="card" :if="state.member && !state.d.role">
           <h3>Join this project</h3>
-          <p class="quiet">The lead says yes or no. Once you're in, you'll see what residents told the team.</p>
+          <p class="quiet" :if="state.p.lead_id">The lead says yes or no. Once you're in, you'll see what residents told the team.</p>
+          <p :if="!state.p.lead_id"><b>This project has no lead yet.</b> Join now and you'll lead it: you'll accept the next people who ask.</p>
           <p :if="state.d.myRequest && state.d.myRequest.status === 'pending'" class="ok">You've asked to join as ${this.roleLabel(state.d.myRequest.role)}. The lead will answer soon.</p>
           <p :if="state.d.myRequest && state.d.myRequest.status === 'declined'" class="quiet">The lead said not this time.</p>
           <p :if="!state.member.isMaker">Projects are for makers. <a href="#/me">Turn on “I make projects”</a> in your profile.</p>
@@ -107,10 +121,10 @@
                 <option :for="x in state.joinable" :value="x" :selected="x === state.wantRole">${this.roleLabel(x)}</option>
               </select>
             </label>
-            <label>A note to the lead <span class="hint">optional</span>
+            <label :if="state.p.lead_id">A note to the lead <span class="hint">optional</span>
               <textarea name="note" maxlength="300"></textarea>
             </label>
-            <button type="submit">Ask to join</button>
+            <button type="submit">${state.p.lead_id ? 'Ask to join' : 'Join and lead it'}</button>
           </form>
           <p class="error" role="alert" :if="state.joinError">${state.joinError}</p>
         </section>
@@ -367,6 +381,10 @@
 
 <style>
   .head { margin: 0 0 20px; }
+  .facts { padding-left: 20px; margin: 0 0 8px; }
+  .facts li { margin: 0 0 6px; }
+  .facts a { margin-left: 4px; font-size: 14px; }
+  .lead-wanted { background: #fff4c2; border-radius: 10px; padding: 8px 12px; }
   .from-sug h4 { font: 700 18px/1.2 var(--serif); margin: 16px 0 6px; }
   .from-sug .how { display: block; margin-left: 22px; font-size: 14px; color: var(--pearl-soft); }
   .example { background: #fff4c2; border: 2px solid var(--ink); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
