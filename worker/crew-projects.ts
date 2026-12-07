@@ -7,7 +7,8 @@ import {
   canAddParticipant, canMove, canSee, exitHints, isStage, retainUntil, ROLES, votesLeft,
   type Role, type StageKey, type Viewer,
 } from "../src/crew/logic/projects";
-import { checkItem, checkJoinRequest, checkMove, checkParticipant, checkProject } from "../src/crew/logic/validate";
+import { checkItem, checkJoinRequest, checkMove, checkParticipant, checkPlayback, checkProject } from "../src/crew/logic/validate";
+import { waveBrief, type TaggedFeedback } from "../src/crew/logic/brief";
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 const now = () => new Date().toISOString();
@@ -80,7 +81,10 @@ export async function handleProjects(request: Request, env: Env, path: string, m
   if (rest === "/lead" && method === "POST") return isLead ? handLead(request, env, project, me) : leadOnly();
   if (rest === "/moves" && method === "POST") return isLead ? move(request, env, project, me) : leadOnly();
 
+  if (rest === "/wave" && method === "GET") return linkedWave(env, project);
+
   if (!role) return method === "GET" ? null : teamOnly();
+  if (rest === "/playbacks" && method === "POST") return playback(request, env, project, me);
   if (rest === "/items" && method === "POST") return addItem(request, env, project, me);
   const iid = rest.match(/^\/items\/([\w-]+)$/)?.[1];
   if (iid && method === "PATCH") return updateItem(request, env, project, me, iid, isLead);
@@ -423,4 +427,29 @@ async function myWork(env: Env, me: Member) {
     });
   }
   return json({ projects: out });
+}
+
+async function playback(request: Request, env: Env, project: Project, me: Member) {
+  const checked = checkPlayback(await body(request));
+  if (!checked.ok) return json({ error: checked.error }, 400);
+  const p = checked.value;
+  const id = crypto.randomUUID();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO crew_playbacks (id, project_id, member_id, stage, learned, decided, next, role_wanted, is_demo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(id, project.id, me.id, project.stage, p.learned, p.decided, p.next, p.roleWanted, me.is_demo),
+    touch(env, project.id),
+  ]);
+  return json({ id }, 201);
+}
+
+/** a game project's linked playtest, as totals and themes only: players' own words stay with the team view */
+async function linkedWave(env: Env, project: Project) {
+  if (!project.wave_id) return json({ error: "No playtest is linked." }, 404);
+  const { results } = await env.DB.prepare(
+    "SELECT id, score, liked, blocked, theme, mood FROM crew_feedback WHERE wave_id = ? AND hidden_at IS NULL AND theme IS NOT NULL AND mood IS NOT NULL",
+  ).bind(project.wave_id).all<TaggedFeedback>();
+  const b = waveBrief(results);
+  const strip = (list: typeof b.fixFirst) => list.map(({ label, players }) => ({ label, players }));
+  return json({ responses: b.responses, averageScore: b.averageScore, moods: b.moods, fixFirst: strip(b.fixFirst), keep: strip(b.keep) });
 }

@@ -122,6 +122,51 @@ const sections = {
     const demo = await d.as(`/projects/demo-p01`);
     expect(demo.status === 404, "a real member can't open a demo project");
   },
+
+  async playbacks() {
+    const a = await join("Lead", { player: false, maker: true });
+    const c = await join("Maker", { maker: true });
+    const d = await join("Reporter");
+    const { data: made } = await a.as("/projects", { method: "POST", body: { title: `Harbour quest ${run}`, kind: "game" } });
+    const id = made.id;
+    const req = await c.as(`/projects/${id}/requests`, { method: "POST", body: { role: "maker" } });
+    await a.as(`/projects/${id}/requests/${req.data.id}`, { method: "POST", body: { decision: "accept" } });
+
+    const pb = await c.as(`/projects/${id}/playbacks`, { method: "POST", body: { learned: `Players miss the harbour ${run}`, next: "Try a map", roleWanted: "test-lead" } });
+    expect(pb.status === 201, "a project member posts a playback");
+    expect((await d.as(`/projects/${id}/playbacks`, { method: "POST", body: { learned: "x" } })).status === 403, "an outsider can't post one");
+    const deck = (await pub("/deck")).data.posts;
+    const card = deck.find((p) => p.type === "playback" && p.learned?.includes(run));
+    expect(!!card && card.project?.id === id && card.roleWanted === "test-lead", "the playback is on the deck with its project and role wanted");
+    expect(deck.some((p) => p.type === "post"), "posts are still on the deck");
+
+    const ev = await c.as(`/projects/${id}/items`, { method: "POST", body: { kind: "evidence", body: `Hard to find the harbour ${run}`, data: { quadrant: "says", source: "playtest" } } });
+    expect((await c.as("/report", { method: "POST", body: { targetType: "item", targetId: ev.data.id, reason: "unsafe" } })).status === 201, "a member reports a project item");
+    const queued = (await team("/reports")).data.reports.find((r) => r.target_id === ev.data.id);
+    expect(queued?.target_text?.includes(run), "the team queue shows the reported text");
+    expect((await team(`/reports/${queued.id}`, { method: "POST", body: { action: "hidden" } })).status === 200, "the team hides it");
+    expect(!(await a.as(`/projects/${id}`)).data.items.some((i) => i.id === ev.data.id), "hiding reported evidence deletes it");
+
+    const waveId = (await team("/waves")).data.waves[0]?.id;
+    await a.as(`/projects/${id}`, { method: "PATCH", body: { waveId } });
+    const wave = await d.as(`/projects/${id}/wave`);
+    expect(wave.status === 200 && typeof wave.data.responses === "number", "the linked playtest's totals are shown");
+    expect(!JSON.stringify(wave.data).includes("quotes"), "and never players' words");
+
+    expect((await d.as("/report", { method: "POST", body: { targetType: "playback", targetId: pb.data.id, reason: "spam" } })).status === 201, "a playback can be reported");
+    const q2 = (await team("/reports")).data.reports.find((r) => r.target_id === pb.data.id);
+    expect((await team(`/reports/${q2.id}`, { method: "POST", body: { action: "removed" } })).status === 200, "the team removes its author");
+    const p = (await a.as(`/projects/${id}`)).data;
+    expect(!p.members.some((m) => m.id === c.member.id), "a removed member leaves every project");
+    const own = await a.as("/projects", { method: "POST", body: { title: `Led by ${run}`, kind: "community" } });
+    await a.as("/deck", { method: "POST", body: { body: `lead post ${run}` } });
+    const postId = (await pub("/deck")).data.posts.find((x) => x.body === `lead post ${run}`).id;
+    await d.as("/report", { method: "POST", body: { targetType: "post", targetId: postId, reason: "unkind" } });
+    const q3 = (await team("/reports")).data.reports.find((r) => r.target_id === postId);
+    await team(`/reports/${q3.id}`, { method: "POST", body: { action: "removed" } });
+    const list = (await pub("/projects")).data.projects;
+    expect(list.find((x) => x.id === own.data.id)?.status === "paused", "a removed lead's project is paused");
+  },
 };
 
 export const register = (name, fn) => (sections[name] = fn);

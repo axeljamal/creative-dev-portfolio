@@ -122,13 +122,29 @@ export async function tick(env: Env, me: Member, key: QuestKey) {
 }
 
 async function deck(env: Env) {
-  const { results } = await env.DB.prepare(
-    `SELECT p.id, p.created_at, p.body, p.is_demo, m.display_name, m.role FROM crew_posts p
-     JOIN crew_members m ON m.id = p.member_id
-     WHERE p.hidden_at IS NULL AND m.removed_at IS NULL ORDER BY p.created_at DESC LIMIT 60`,
-  ).all();
-  return results;
+  const [posts, playbacks] = await Promise.all([
+    env.DB.prepare(
+      `SELECT 'post' AS type, p.id, p.created_at, p.body, p.is_demo, m.display_name, m.role FROM crew_posts p
+       JOIN crew_members m ON m.id = p.member_id
+       WHERE p.hidden_at IS NULL AND m.removed_at IS NULL ORDER BY p.created_at DESC LIMIT 60`,
+    ).all<{ created_at: string }>(),
+    // project playbacks sit on the deck so the whole crew sees projects move, with a way in for a wanted role
+    env.DB.prepare(
+      `SELECT 'playback' AS type, b.id, b.created_at, b.learned, b.decided, b.next, b.role_wanted, b.stage, b.is_demo,
+         p.id AS project_id, p.title AS project_title,
+         CASE WHEN m.id IS NULL OR m.removed_at IS NOT NULL THEN 'Former member' ELSE m.display_name END AS display_name
+       FROM crew_playbacks b JOIN crew_projects p ON p.id = b.project_id LEFT JOIN crew_members m ON m.id = b.member_id
+       WHERE b.hidden_at IS NULL ORDER BY b.created_at DESC LIMIT 60`,
+    ).all<{ created_at: string; project_id: string; project_title: string; stage: string; role_wanted: string | null }>(),
+  ]);
+  const cards = playbacks.results.map(({ project_id, project_title, stage, role_wanted, ...b }) => ({
+    ...b, stage, roleWanted: role_wanted, project: { id: project_id, title: project_title, stage },
+  }));
+  return [...posts.results, ...cards].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 60);
 }
+
+/** the table each reportable thing lives in */
+const REPORT_TABLE = { post: "crew_posts", feedback: "crew_feedback", item: "crew_items", playback: "crew_playbacks" } as const;
 
 async function openWaves(env: Env) {
   const { results } = await env.DB.prepare(
@@ -162,7 +178,7 @@ async function report(request: Request, env: Env, me: Member) {
   const checked = checkReport(body);
   if (!checked.ok) return json({ error: checked.error }, 400);
   const r = checked.value;
-  const table = r.targetType === "post" ? "crew_posts" : "crew_feedback";
+  const table = REPORT_TABLE[r.targetType];
   const target = await env.DB.prepare(`SELECT id, is_demo FROM ${table} WHERE id = ?`).bind(r.targetId).first<{ is_demo: number }>();
   if (!target) return json({ error: "That's no longer there." }, 404);
   // a report on demo content is demo too, so it never lands in the real queue or the real numbers
@@ -221,13 +237,17 @@ async function team(request: Request, env: Env, path: string, method: string) {
     const { results } = await env.DB.prepare(
       `SELECT MIN(r.id) AS id, MAX(r.created_at) AS created_at, r.target_type, r.target_id, COUNT(*) AS reports,
          GROUP_CONCAT(DISTINCT r.reason) AS reason, GROUP_CONCAT(NULLIF(r.note, ''), ' · ') AS note,
-         COALESCE(p.body, TRIM(f.liked || ' / ' || f.blocked)) AS target_text,
-         COALESCE(pm.display_name, fm.display_name) AS author
+         COALESCE(p.body, TRIM(f.liked || ' / ' || f.blocked), i.body, TRIM(b.learned || ' / ' || b.decided || ' / ' || b.next)) AS target_text,
+         COALESCE(pm.display_name, fm.display_name, im.display_name, bm.display_name) AS author
        FROM crew_reports r
        LEFT JOIN crew_posts p ON r.target_type = 'post' AND p.id = r.target_id
        LEFT JOIN crew_members pm ON pm.id = p.member_id
        LEFT JOIN crew_feedback f ON r.target_type = 'feedback' AND f.id = r.target_id
        LEFT JOIN crew_members fm ON fm.id = f.member_id
+       LEFT JOIN crew_items i ON r.target_type = 'item' AND i.id = r.target_id
+       LEFT JOIN crew_members im ON im.id = i.member_id
+       LEFT JOIN crew_playbacks b ON r.target_type = 'playback' AND b.id = r.target_id
+       LEFT JOIN crew_members bm ON bm.id = b.member_id
        WHERE r.status = 'open' AND r.is_demo = ?
        GROUP BY r.target_type, r.target_id ORDER BY COUNT(*) DESC, MIN(r.created_at)`,
     ).bind(demo).all();
@@ -241,15 +261,27 @@ async function team(request: Request, env: Env, path: string, method: string) {
     // a report is decided only in its own mode, so ?demo=1 can never touch a real row (or the other way round)
     const r = await env.DB.prepare("SELECT target_type, target_id FROM crew_reports WHERE id = ? AND is_demo = ?").bind(reportId, demo).first<{ target_type: string; target_id: string }>();
     if (!r) return json({ error: "Not found" }, 404);
-    const table = r.target_type === "post" ? "crew_posts" : "crew_feedback";
+    const table = REPORT_TABLE[r.target_type as keyof typeof REPORT_TABLE];
+    const author = (await env.DB.prepare(`SELECT member_id FROM ${table} WHERE id = ?`).bind(r.target_id).first<{ member_id: string | null }>())?.member_id ?? null;
     const steps = [
       env.DB.prepare("UPDATE crew_reports SET status = ?, decided_at = ? WHERE target_type = ? AND target_id = ? AND status = 'open'").bind(action, now(), r.target_type, r.target_id),
     ];
-    if (action !== "kept") steps.push(env.DB.prepare(`UPDATE ${table} SET hidden_at = ? WHERE id = ?`).bind(now(), r.target_id));
-    if (action === "removed") {
-      // removing the author: signed out everywhere, and cannot sign back in
-      steps.push(env.DB.prepare(`UPDATE crew_members SET removed_at = ? WHERE id = (SELECT member_id FROM ${table} WHERE id = ?)`).bind(now(), r.target_id));
-      steps.push(env.DB.prepare(`DELETE FROM crew_sessions WHERE member_id = (SELECT member_id FROM ${table} WHERE id = ?)`).bind(r.target_id));
+    if (action !== "kept") {
+      // a project item may be a resident's words: taking it down deletes it, as withdrawal does
+      steps.push(r.target_type === "item"
+        ? env.DB.prepare("DELETE FROM crew_items WHERE id = ?").bind(r.target_id)
+        : env.DB.prepare(`UPDATE ${table} SET hidden_at = ? WHERE id = ?`).bind(now(), r.target_id));
+    }
+    if (action === "removed" && author) {
+      // removing the author: signed out everywhere, off every project, and cannot sign back in;
+      // a project they led pauses until someone takes the lead
+      steps.push(
+        env.DB.prepare("UPDATE crew_members SET removed_at = ? WHERE id = ?").bind(now(), author),
+        env.DB.prepare("DELETE FROM crew_sessions WHERE member_id = ?").bind(author),
+        env.DB.prepare("UPDATE crew_projects SET status = CASE WHEN status = 'active' THEN 'paused' ELSE status END, lead_id = NULL, updated_at = ? WHERE lead_id = ?").bind(now(), author),
+        env.DB.prepare("UPDATE crew_projects SET safeguarding_lead_id = NULL WHERE safeguarding_lead_id = ?").bind(author),
+        env.DB.prepare("DELETE FROM crew_project_members WHERE member_id = ?").bind(author),
+      );
     }
     await env.DB.batch(steps);
     return json({ ok: true });
