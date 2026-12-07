@@ -36,7 +36,7 @@ button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, 
 }
 label { display: grid; gap: 6px; font-weight: 600; font-size: 15px; margin: 0 0 16px; }
 label .hint { font-weight: 400; color: var(--pearl-soft); }
-input[type="text"], input[type="email"], textarea, select {
+input[type="text"], input[type="email"], input[type="url"], input[type="date"], input[type="number"], textarea, select {
   width: 100%; padding: 11px 13px; border-radius: 10px;
   border: 2px solid var(--ink); background: #fff; color: var(--pearl);
   font: 400 16px/1.4 var(--sans);
@@ -61,3 +61,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--blue); width: 
 }
 .tag.gold { background: var(--gold); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the six stages as a row of tabs; the current stage carries "Now" */
+.stages { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.stages .tab { background: #fff; min-height: 40px; padding: 8px 14px; font-size: 15px; gap: 6px; }
+.stages .tab.past { background: var(--mist); }
+.stages .tab.on { background: var(--gold); }
+.stages .now { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; background: var(--ink); color: #fff; border-radius: 6px; padding: 2px 6px; }
+.diamond { font-weight: 700; color: var(--blue); margin: 0 0 4px; }
+/* exit hints: a checklist, never a gate */
+.hints { list-style: none; padding: 0; margin: 8px 0; }
+.hints li { padding: 3px 0; color: var(--pearl-soft); }
+.hints li.ok { color: var(--ink); font-weight: 600; }
+.hints li span[aria-hidden] { display: inline-block; width: 1.4em; color: var(--sea); }

@@ -24,9 +24,16 @@
         <span class="tag" :if="p.is_demo">demo</span>
         <span class="quiet">${this.when(p.created_at)}</span>
       </p>
-      <p class="body">${p.body}</p>
+      <p class="body" :if="p.type !== 'playback'">${p.body}</p>
+      <div :if="p.type === 'playback'" class="pb">
+        <p class="quiet">Playback from <a :href="'#/projects/' + p.project.id">${p.project.title}</a> · ${this.stageName(p.stage)}</p>
+        <p :if="p.learned"><b>Learned:</b> ${p.learned}</p>
+        <p :if="p.decided"><b>Decided:</b> ${p.decided}</p>
+        <p :if="p.next"><b>Next:</b> ${p.next}</p>
+        <p :if="p.roleWanted"><a class="btn small" :href="'#/projects/' + p.project.id + '?role=' + p.roleWanted">Join as ${this.roleName(p.roleWanted)}</a></p>
+      </div>
       <div class="report" :if="state.member">
-        <button class="ghost small" :if="state.reporting !== p.id" :value="p.id" @click="startReport">Report</button>
+        <button class="ghost small" :if="state.reporting !== p.id" :value="p.id" :name="p.type" @click="startReport">Report</button>
         <span :if="state.reporting === p.id" class="choose">
           <span class="quiet">Why?</span>
           <button class="ghost small" :value="'unkind'" @click="sendReport">Unkind</button>
@@ -43,6 +50,7 @@
 <script>
   import { subscribe, set } from "../store.js";
   import { api, ago } from "../api.js";
+  import { stageOf, ROLE_LABELS } from "../project.js";
 
   export default class extends Lego {
     state = { loaded: false, member: null, posts: [], busy: false, error: "", note: "", reporting: "" };
@@ -53,6 +61,12 @@
     }
     disconnected() {
       this.off?.();
+    }
+    stageName(k) {
+      return stageOf(k).label;
+    }
+    roleName(r) {
+      return ROLE_LABELS[r] ?? r;
     }
     when(iso) {
       return ago(iso);
@@ -71,6 +85,7 @@
       }
     }
     startReport(event) {
+      this.reportType = event.currentTarget.name === "playback" ? "playback" : "post";
       this.render({ reporting: event.currentTarget.value, note: "" });
     }
     async sendReport(event) {
@@ -78,7 +93,7 @@
       const id = this.state.reporting;
       if (!reason) return this.render({ reporting: "" });
       try {
-        await api.report("post", id, reason);
+        await api.report(this.reportType ?? "post", id, reason);
         this.render({ reporting: "", note: "Thanks. A moderator will take a look." });
       } catch (err) {
         this.render({ reporting: "", error: err.message });
@@ -92,5 +107,7 @@
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 6px; }
   .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
   .report { margin-top: 12px; }
+  .pb p { margin: 0 0 6px; }
+  .btn.small { min-height: 32px; padding: 6px 12px; font-size: 14px; border-width: 2px; box-shadow: 0 3px 0 var(--ink); }
   .choose { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 </style>

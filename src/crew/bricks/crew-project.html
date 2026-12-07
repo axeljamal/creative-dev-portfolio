@@ -1,0 +1,369 @@
+<template>
+  <div class="page">
+  <p><a href="#/projects">← All projects</a></p>
+  <p class="quiet" :if="!state.p && !state.error">Opening the project…</p>
+  <p class="card error" role="alert" :if="state.error">${state.error}</p>
+  <p class="card" :if="state.loaded && !state.member && !state.p"><a href="#/">Join the crew</a> to open projects.</p>
+
+  <div :if="state.p">
+    <header class="head">
+      <p class="meta">
+        <span class="tag" :if="state.p.status !== 'active'">${state.p.status}</span>
+        <span class="tag" :if="state.p.kind === 'game'">game</span>
+        <span class="quiet">${state.p.area}</span>
+        <span class="quiet" :if="state.p.host_name">with <a :if="state.p.host_url" :href="state.p.host_url" target="_blank" rel="noopener">${state.p.host_name}</a><span :if="!state.p.host_url">${state.p.host_name}</span></span>
+      </p>
+      <h2>${state.p.title}</h2>
+      <p class="lead" :if="state.p.hill">${state.p.hill}</p>
+      <p :if="state.p.challenge">${state.p.challenge}</p>
+    </header>
+
+    <nav class="stages" aria-label="Stages">
+      <button :for="s in state.stages" :class="s.cls" :value="s.key" :aria-current="s.now ? 'step' : null" :aria-pressed="s.key === state.tab ? 'true' : 'false'" @click="pickTab">
+        <span>${s.label}</span><span class="now" :if="s.now">Now</span>
+      </button>
+    </nav>
+
+    <section class="stage-head">
+      <h3>${state.tabStage.label}</h3>
+      <p class="diamond">${state.diamond}</p>
+      <p class="quiet">${state.tabStage.holds}</p>
+      <div :if="state.tab === state.p.stage && state.d.hints.length">
+        <ul class="hints">
+          <li :for="hint in state.d.hints" :class="hint.ok ? 'ok' : ''"><span aria-hidden="true">${hint.ok ? '✓' : '○'}</span> ${hint.text}<span class="sr">${hint.ok ? ' (done)' : ' (not yet)'}</span></li>
+        </ul>
+        <p class="quiet small">These are hints from design-thinking practice, not rules.</p>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="main">
+        <crew-stage></crew-stage>
+      </div>
+
+      <aside class="side">
+        <section class="card">
+          <h3>Team</h3>
+          <ul class="people">
+            <li :for="m in state.d.members">
+              <b>${m.name}</b> <span :class="m.role === 'lead' ? 'tag gold' : 'tag'">${this.roleLabel(m.role)}</span>
+              <form class="row" :if="state.isLead && m.role !== 'lead'" @submit="saveRole">
+                <input type="hidden" name="mid" :value="m.id">
+                <select name="role" :aria-label="'Role for ' + m.name">
+                  <option :for="r in state.joinable" :value="r" :selected="r === m.role">${this.roleLabel(r)}</option>
+                </select>
+                <button class="ghost small" type="submit">Save</button>
+                <button class="ghost small" type="button" :value="m.id" @click="handLead">Hand the lead</button>
+                <button class="ghost small" type="button" :value="m.id" @click="removeMember">${state.confirmRemove === m.id ? 'Press again to remove' : 'Remove'}</button>
+              </form>
+            </li>
+          </ul>
+          <p class="quiet" :if="state.p.status === 'paused' && !state.p.lead_id">This project has no lead right now, so it's paused.</p>
+          <p :if="state.d.role && !state.isLead"><button class="ghost small" @click="leaveProject">${state.confirmLeave ? 'Press again to leave' : 'Leave this project'}</button></p>
+          <p class="error" role="alert" :if="state.teamError">${state.teamError}</p>
+        </section>
+
+        <section class="card" :if="state.isLead && state.d.requests && state.d.requests.length">
+          <h3>Asking to join</h3>
+          <form class="req" :for="r in state.d.requests" @submit="decide">
+            <input type="hidden" name="rid" :value="r.id">
+            <p><b>${r.name}</b> would like to be ${this.roleLabel(r.role)}.</p>
+            <p class="quiet" :if="r.skills">Works with: ${r.skills}</p>
+            <p :if="r.note">“${r.note}”</p>
+            <label>Role
+              <select name="role">
+                <option :for="x in state.joinable" :value="x" :selected="x === r.role">${this.roleLabel(x)}</option>
+              </select>
+            </label>
+            <p class="row">
+              <button class="small" type="submit" name="decision" value="accept">Accept</button>
+              <button class="ghost small" type="submit" name="decision" value="decline">Decline</button>
+            </p>
+          </form>
+        </section>
+
+        <section class="card" :if="state.member && !state.d.role">
+          <h3>Join this project</h3>
+          <p class="quiet">The lead says yes or no. Once you're in, you'll see what residents told the team.</p>
+          <p :if="state.d.myRequest && state.d.myRequest.status === 'pending'" class="ok">You've asked to join as ${this.roleLabel(state.d.myRequest.role)}. The lead will answer soon.</p>
+          <p :if="state.d.myRequest && state.d.myRequest.status === 'declined'" class="quiet">The lead said not this time.</p>
+          <p :if="!state.member.isMaker">Projects are for makers. <a href="#/me">Turn on “I make projects”</a> in your profile.</p>
+          <form :if="state.member.isMaker && !(state.d.myRequest && state.d.myRequest.status === 'pending') && state.open" @submit="ask">
+            <label>As
+              <select name="role">
+                <option :for="x in state.joinable" :value="x" :selected="x === state.wantRole">${this.roleLabel(x)}</option>
+              </select>
+            </label>
+            <label>A note to the lead <span class="hint">optional</span>
+              <textarea name="note" maxlength="300"></textarea>
+            </label>
+            <button type="submit">Ask to join</button>
+          </form>
+          <p class="error" role="alert" :if="state.joinError">${state.joinError}</p>
+        </section>
+
+        <section class="card" :if="state.isLead">
+          <h3>Move the project</h3>
+          <button :if="!state.moving" class="ghost" id="move-open" @click="openMove">Move or change status</button>
+          <form :if="state.moving" class="move" role="group" aria-labelledby="move-title" @submit="move" @keydown="moveKey">
+            <p id="move-title"><b>From ${state.stageLabel}, ${state.p.status}</b></p>
+            <label>What happens
+              <select name="to" id="move-to">
+                <option :for="o in state.moveOptions" :value="o.value">${o.label}</option>
+              </select>
+            </label>
+            <label>Why <span class="hint">the reason is part of the project's story</span>
+              <textarea name="reason" maxlength="300" required></textarea>
+            </label>
+            <p class="error" role="alert" :if="state.moveError">${state.moveError}</p>
+            <p class="row">
+              <button type="submit">Move</button>
+              <button type="button" class="ghost" @click="closeMove">Cancel</button>
+            </p>
+          </form>
+        </section>
+
+        <section class="card" :if="state.d.moves.length">
+          <h3>The story so far</h3>
+          <ol class="story">
+            <li :for="mv in state.d.moves"><b>${this.moveText(mv)}</b> <span class="quiet">${mv.name}, ${this.when(mv.created_at)}</span><br>${mv.reason}</li>
+          </ol>
+        </section>
+      </aside>
+    </div>
+
+    <crew-participants :if="state.d.role"></crew-participants>
+
+    <section class="playbacks">
+      <h3>Playbacks</h3>
+      <p class="quiet">Short notes from the team to the whole crew: what we learned, what we decided, what's next.</p>
+      <form class="card" :if="state.d.role" @submit="sharePlayback">
+        <label>We learned <textarea name="learned" maxlength="400"></textarea></label>
+        <label>We decided <textarea name="decided" maxlength="400"></textarea></label>
+        <label>Next <textarea name="next" maxlength="400"></textarea></label>
+        <label>Looking for <span class="hint">optional: shows a way in on the deck</span>
+          <select name="roleWanted">
+            <option value="">Nobody right now</option>
+            <option :for="x in state.joinable" :value="x">${this.roleLabel(x)}</option>
+          </select>
+        </label>
+        <p class="error" role="alert" :if="state.pbError">${state.pbError}</p>
+        <button type="submit">Share with the crew</button>
+      </form>
+      <p class="ok" role="status" :if="state.pbNote">${state.pbNote}</p>
+      <article class="card" :for="b in state.d.playbacks">
+        <p class="meta"><b>${b.name}</b> <span class="tag">${this.stageName(b.stage)}</span> <span class="quiet">${this.when(b.created_at)}</span></p>
+        <p :if="b.learned"><b>Learned:</b> ${b.learned}</p>
+        <p :if="b.decided"><b>Decided:</b> ${b.decided}</p>
+        <p :if="b.next"><b>Next:</b> ${b.next}</p>
+        <p :if="b.role_wanted" class="wanted">Looking for: ${this.roleLabel(b.role_wanted)}</p>
+        <div class="report" :if="state.member">
+          <button class="ghost small" :if="state.reporting !== b.id" :value="b.id" @click="startReport">Report</button>
+          <span :if="state.reporting === b.id" class="row">
+            <span class="quiet">Why?</span>
+            <button class="ghost small" value="unkind" @click="sendReport">Unkind</button>
+            <button class="ghost small" value="spam" @click="sendReport">Spam</button>
+            <button class="ghost small" value="unsafe" @click="sendReport">Unsafe</button>
+            <button class="ghost small" value="" @click="sendReport">Cancel</button>
+          </span>
+        </div>
+      </article>
+    </section>
+  </div>
+  </div>
+</template>
+
+<script>
+  import { subscribe } from "../store.js";
+  import { api, ago } from "../api.js";
+  import { STAGES, stageOf, DIAMOND, ROLE_LABELS, JOINABLE, subscribeProject, openProject, reloadProject, setProject, getProject } from "../project.js";
+
+  const projectId = () => location.hash.replace(/^#\/?/, "").split(/[?]/)[0].split("/")[1] ?? "";
+  const wantedRole = () => new URLSearchParams(location.hash.split("?")[1] ?? "").get("role") ?? "";
+
+  export default class extends Lego {
+    state = {
+      loaded: false, member: null, d: null, p: null, error: "", tab: "", stages: [], tabStage: STAGES[0], diamond: "", stageLabel: "",
+      isLead: false, open: true, joinable: JOINABLE, wantRole: "member", moveOptions: [],
+      moving: false, moveError: "", teamError: "", joinError: "", pbError: "", pbNote: "", confirmRemove: "", confirmLeave: false, reporting: "",
+    };
+
+    connected() {
+      this.offMe = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
+      this.offProject = subscribeProject((ps) => this.show(ps));
+      this.onHash = () => { if (projectId() && projectId() !== getProject().id) openProject(projectId()); };
+      window.addEventListener("hashchange", this.onHash);
+      const want = wantedRole();
+      if (JOINABLE.includes(want)) this.render({ wantRole: want });
+      openProject(projectId());
+    }
+    disconnected() {
+      this.offMe?.();
+      this.offProject?.();
+      window.removeEventListener("hashchange", this.onHash);
+    }
+
+    show(ps) {
+      const d = ps.data;
+      if (!d) return this.render({ d: null, p: null, error: ps.error });
+      const p = d.project;
+      const tab = ps.tab || p.stage;
+      const at = STAGES.findIndex((s) => s.key === p.stage);
+      const stages = STAGES.map((s, i) => ({
+        ...s, now: s.key === p.stage,
+        cls: ["tab", s.key === tab ? "on" : "", i < at ? "past" : ""].join(" ").trim(),
+      }));
+      const tabStage = stageOf(tab);
+      this.render({
+        d, p, tab, stages, tabStage, error: "", diamond: DIAMOND[tabStage.diamond] ?? "", stageLabel: stageOf(p.stage).label,
+        isLead: d.role === "lead", open: p.status === "active" || p.status === "paused",
+        moveOptions: this.moveOptions(p),
+      });
+    }
+
+    moveOptions(p) {
+      const at = STAGES.findIndex((s) => s.key === p.stage);
+      const out = [];
+      if (p.status === "active") {
+        if (at + 1 < STAGES.length) out.push({ value: `stage:${STAGES[at + 1].key}`, label: `On to ${STAGES[at + 1].label}` });
+        for (const s of STAGES.slice(0, at).reverse()) out.push({ value: `stage:${s.key}`, label: `Back to ${s.label}` });
+        out.push({ value: "pause", label: "Pause the project" });
+      }
+      if (p.status === "paused" || p.status === "closed" || p.status === "done") out.push({ value: "reopen", label: "Reopen the project" });
+      if (p.status === "active" || p.status === "paused") {
+        out.push({ value: "done", label: "Mark it done" }, { value: "close", label: "Close it without finishing" });
+      }
+      return out;
+    }
+
+    roleLabel(r) { return ROLE_LABELS[r] ?? r; }
+    stageName(k) { return stageOf(k).label; }
+    when(iso) { return ago(iso); }
+    moveText(mv) {
+      if (mv.kind === "stage") {
+        const from = STAGES.findIndex((s) => s.key === mv.from_stage), to = STAGES.findIndex((s) => s.key === mv.to_stage);
+        return `${to < from ? "Back to" : "On to"} ${stageOf(mv.to_stage).label}`;
+      }
+      return { pause: "Paused", close: "Closed", done: "Done", reopen: "Reopened", start: "Started" }[mv.kind] ?? mv.kind;
+    }
+
+    pickTab(event) {
+      setProject({ tab: event.currentTarget.value });
+    }
+
+    async run(fn, errorKey) {
+      this.render({ [errorKey]: "" });
+      try {
+        await fn();
+        await reloadProject();
+        return true;
+      } catch (err) {
+        this.render({ [errorKey]: err.message });
+        return false;
+      }
+    }
+
+    saveRole(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.run(() => api.projects.setRole(this.state.p.id, f.get("mid"), f.get("role")), "teamError");
+    }
+    handLead(event) {
+      const mid = event.currentTarget.value;
+      this.run(() => api.projects.handLead(this.state.p.id, mid), "teamError");
+    }
+    removeMember(event) {
+      const mid = event.currentTarget.value;
+      if (this.state.confirmRemove !== mid) return this.render({ confirmRemove: mid });
+      this.render({ confirmRemove: "" });
+      this.run(() => api.projects.removeMember(this.state.p.id, mid), "teamError");
+    }
+    leaveProject() {
+      if (!this.state.confirmLeave) return this.render({ confirmLeave: true });
+      this.render({ confirmLeave: false });
+      this.run(() => api.projects.removeMember(this.state.p.id, this.state.member.id), "teamError");
+    }
+    decide(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      const decision = event.submitter?.value ?? "accept";
+      this.run(() => api.projects.decide(this.state.p.id, f.get("rid"), decision, f.get("role")), "teamError");
+    }
+    ask(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.run(() => api.projects.request(this.state.p.id, f.get("role"), f.get("note")), "joinError");
+    }
+
+    openMove() {
+      this.render({ moving: true, moveError: "" });
+      this.document.querySelector("#move-to")?.focus();
+    }
+    closeMove() {
+      this.render({ moving: false, moveError: "" });
+      this.document.querySelector("#move-open")?.focus();
+    }
+    moveKey(event) {
+      if (event.key === "Escape") this.closeMove();
+    }
+    async move(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      const [kind, to] = String(f.get("to")).split(":");
+      const body = kind === "stage" ? { kind, to, reason: f.get("reason") } : { kind, reason: f.get("reason") };
+      if (await this.run(() => api.projects.move(this.state.p.id, body), "moveError")) {
+        if (kind === "stage") setProject({ tab: to });
+        this.closeMove();
+      }
+    }
+
+    startReport(event) {
+      this.render({ reporting: event.currentTarget.value, pbNote: "" });
+    }
+    async sendReport(event) {
+      const reason = event.currentTarget.value, id = this.state.reporting;
+      this.render({ reporting: "" });
+      if (!reason) return;
+      try {
+        await api.report("playback", id, reason);
+        this.render({ pbNote: "Thanks. A moderator will take a look." });
+      } catch (err) {
+        this.render({ pbError: err.message });
+      }
+    }
+    async sharePlayback(event) {
+      event.preventDefault();
+      const form = event.target;
+      const f = new FormData(form);
+      const ok = await this.run(() => api.projects.playback(this.state.p.id, {
+        learned: f.get("learned"), decided: f.get("decided"), next: f.get("next"), roleWanted: f.get("roleWanted") || null,
+      }), "pbError");
+      if (ok) {
+        form.reset();
+        this.render({ pbNote: "Shared. It's on the deck too." });
+      }
+    }
+  }
+</script>
+
+<style>
+  .head { margin: 0 0 20px; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .stage-head { margin: 8px 0 20px; }
+  .stage-head h3 { margin-bottom: 4px; }
+  .layout { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+  .people { list-style: none; padding: 0; margin: 0 0 8px; }
+  .people li { padding: 8px 0; border-top: 1px solid var(--line); }
+  .people li:first-child { border-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 0; }
+  .row select { width: auto; padding: 6px 10px; }
+  .req { padding: 10px 0; border-top: 1px solid var(--line); }
+  .req:first-of-type { border-top: 0; }
+  .story { padding-left: 20px; margin: 0; }
+  .story li { margin: 0 0 10px; }
+  .people li > b, .story b { margin-right: 6px; }
+  .wanted { font-weight: 600; color: var(--blue); }
+  .playbacks { margin-top: 24px; }
+  .small { font-size: 13px; }
+</style>

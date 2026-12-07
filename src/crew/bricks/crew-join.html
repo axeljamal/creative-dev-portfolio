@@ -10,8 +10,8 @@
     <fieldset>
       <legend>What brings you aboard? <span class="hint">pick one or both</span></legend>
       <div class="checks">
-        <label><input type="checkbox" name="player" checked @change="tracks"> I play the game</label>
-        <label><input type="checkbox" name="maker" @change="tracks"> I make projects</label>
+        <label><input type="checkbox" name="player" :checked="state.player" @change="tracks"> I play the game</label>
+        <label><input type="checkbox" name="maker" :checked="state.maker" @change="tracks"> I make projects</label>
       </div>
     </fieldset>
     <div :if="state.player">

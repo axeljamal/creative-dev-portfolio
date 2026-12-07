@@ -3,6 +3,7 @@
   <p class="kicker">Playtest</p>
   <h2>Try the newest build first</h2>
   <p class="lead">Each wave is one build of Pinisi Yard. Play it, then tell us two things: what felt good, and what got in the way. Every answer is read.</p>
+  <p class="quiet">If this build is linked to a project, its team sees the totals and themes, never your words.</p>
 
   <p class="quiet" :if="state.loading">Looking for open builds…</p>
   <p class="card" :if="!state.loading && !state.waves.length">No build is open right now. We'll post here when the next one is ready.</p>

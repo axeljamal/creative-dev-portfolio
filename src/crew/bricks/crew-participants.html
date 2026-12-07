@@ -1,0 +1,153 @@
+<template>
+  <section class="card" :if="state.p">
+    <h3>People taking part</h3>
+    <p class="quiet">Residents are recorded by a code, never a name. Withdrawing someone deletes their record and every note that came from them.</p>
+
+    <div class="due" role="alert" :if="state.isLead && state.due.length">
+      <p><b>Due for deletion.</b> These records are past the date we said we'd keep them until.</p>
+      <p class="row" :for="pt in state.due">
+        <span>${pt.code}, kept until ${pt.retain_until}</span>
+        <button class="small" :value="pt.id" @click="remove">Delete</button>
+      </p>
+    </div>
+
+    <p class="quiet" :if="!state.list.length">Nobody yet.</p>
+    <ul class="list">
+      <li :for="pt in state.list">
+        <b>${pt.code}</b>
+        <span class="tag" :if="pt.is_child">under 18</span>
+        <span class="quiet">${pt.consent_how} consent on ${pt.consent_on}${pt.is_child ? (pt.parent_consent ? ', parent agreed' : '') : ''}${pt.retain_until ? ' · keep until ' + pt.retain_until : ''}</span>
+        <button class="ghost small" :value="pt.id" @click="withdraw">${state.confirm === pt.id ? 'Press again: this deletes their notes too' : 'They withdrew'}</button>
+      </li>
+    </ul>
+
+    <aside class="guide"><p><b>Consent.</b> ${state.consentGuide}</p></aside>
+
+    <form @submit="add">
+      <h4>Add someone</h4>
+      <label>Code <span class="hint">like P-07, never a name</span>
+        <input type="text" name="code" maxlength="12" required pattern="[A-Za-z0-9-]{1,12}">
+      </label>
+      <label>How did they give consent?
+        <select name="consentHow">
+          <option value="written">Written</option>
+          <option value="spoken">Spoken, and noted</option>
+        </select>
+      </label>
+      <label>On <input type="date" name="consentOn" required :value="state.today"></label>
+      <label class="inline"><input type="checkbox" name="isChild"> They're under 18</label>
+      <label class="inline"><input type="checkbox" name="parentConsent"> A parent or carer agreed too</label>
+      <p class="quiet" :if="!state.childReady">Under-18s can't be added until the project has a safeguarding lead and its facilitators are checked.</p>
+      <p></p>
+      <button type="submit">Add</button>
+    </form>
+
+    <form class="settings" :if="state.isLead" @submit="saveSettings">
+      <h4>Safeguarding</h4>
+      <label>Safeguarding lead
+        <select name="safeguardingLeadId">
+          <option value="">Nobody yet</option>
+          <option :for="m in state.members" :value="m.id" :selected="m.id === state.p.safeguarding_lead_id">${m.name}</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" name="facilitatorsChecked" :checked="!!state.p.facilitators_checked"> Everyone who will meet young people has the right checks</label>
+      <label :if="state.p.kind === 'game'">Linked playtest
+        <select name="waveId">
+          <option value="">None</option>
+          <option :for="w in state.waves" :value="w.id" :selected="w.id === state.p.wave_id">${w.build}: ${w.title}</option>
+        </select>
+      </label>
+      <p></p>
+      <button type="submit" class="ghost">Save</button>
+    </form>
+
+    <p class="ok" role="status" :if="state.note">${state.note}</p>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
+  </section>
+</template>
+
+<script>
+  import { api } from "../api.js";
+  import { subscribeProject, reloadProject, CONSENT_GUIDE } from "../project.js";
+
+  export default class extends Lego {
+    state = {
+      p: null, isLead: false, list: [], due: [], members: [], waves: [], childReady: false, confirm: "",
+      today: new Date().toISOString().slice(0, 10), consentGuide: CONSENT_GUIDE, note: "", error: "",
+    };
+
+    connected() {
+      this.off = subscribeProject((ps) => {
+        const d = ps.data;
+        if (!d || !d.role) return this.render({ p: null });
+        const today = this.state.today;
+        const list = d.participants ?? [];
+        this.render({
+          p: d.project, isLead: d.role === "lead", list, members: d.members,
+          due: list.filter((x) => x.retain_until && x.retain_until < today),
+          childReady: !!d.project.safeguarding_lead_id && !!d.project.facilitators_checked,
+        });
+        if (d.project.kind === "game" && d.role === "lead" && !this.loadedWaves) {
+          this.loadedWaves = true;
+          api.waves().then(({ waves }) => this.render({ waves })).catch(() => {});
+        }
+      });
+    }
+    disconnected() {
+      this.off?.();
+    }
+
+    async act(fn, done) {
+      this.render({ error: "", note: "" });
+      try {
+        await fn();
+        await reloadProject();
+        this.render({ note: done });
+        return true;
+      } catch (err) {
+        this.render({ error: err.message });
+        return false;
+      }
+    }
+    async add(event) {
+      event.preventDefault();
+      const form = event.target;
+      const f = new FormData(form);
+      const ok = await this.act(() => api.projects.addParticipant(this.state.p.id, {
+        code: f.get("code"), consentHow: f.get("consentHow"), consentOn: f.get("consentOn"),
+        isChild: f.get("isChild") === "on", parentConsent: f.get("parentConsent") === "on",
+      }), "Added.");
+      if (ok) form.reset();
+    }
+    withdraw(event) {
+      const id = event.currentTarget.value;
+      if (this.state.confirm !== id) return this.render({ confirm: id });
+      this.render({ confirm: "" });
+      this.act(() => api.projects.withdraw(this.state.p.id, id), "Withdrawn. Their record and notes are deleted.");
+    }
+    remove(event) {
+      const id = event.currentTarget.value;
+      this.act(() => api.projects.deleteParticipant(this.state.p.id, id), "Deleted.");
+    }
+    saveSettings(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      const body = { safeguardingLeadId: f.get("safeguardingLeadId") || null, facilitatorsChecked: f.get("facilitatorsChecked") === "on" };
+      if (this.state.p.kind === "game") body.waveId = f.get("waveId") || null;
+      this.act(() => api.projects.update(this.state.p.id, body), "Saved.");
+    }
+  }
+</script>
+
+<style>
+  :host { margin-top: 24px; }
+  h4 { font: 700 18px/1.2 var(--serif); margin: 20px 0 10px; }
+  .list { list-style: none; padding: 0; margin: 0 0 16px; }
+  .list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .list li:first-child { border-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .due { background: #fff4c2; border: 2px solid var(--ink); border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; }
+  .guide { background: var(--mist); border-radius: 12px; padding: 12px 14px; margin: 0 0 8px; }
+  .settings { border-top: 2px solid var(--ink); margin-top: 20px; }
+  form .inline { display: flex; margin: 0 0 8px; }
+</style>

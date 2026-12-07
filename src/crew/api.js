@@ -53,6 +53,8 @@ export const api = {
     addParticipant: (id, body) => call(`/projects/${id}/participants`, { method: "POST", body }),
     withdraw: (id, pid) => call(`/projects/${id}/participants/${pid}/withdraw`, { method: "POST" }),
     deleteParticipant: (id, pid) => call(`/projects/${id}/participants/${pid}`, { method: "DELETE" }),
+    playback: (id, body) => call(`/projects/${id}/playbacks`, { method: "POST", body }),
+    wave: (id) => call(`/projects/${id}/wave`),
   },
   team: {
     health: (demo) => call(`/team/health${demo ? "?demo=1" : ""}`, { team: true }),

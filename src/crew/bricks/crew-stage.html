@@ -1,0 +1,504 @@
+<template>
+  <div :if="state.p">
+  <p class="card notice" :if="!state.isTeam && (state.tab === 'empathise' || state.tab === 'test')">Ask to join to see resident evidence.</p>
+  <p class="ok" role="status" :if="state.note">${state.note}</p>
+  <p class="error" role="alert" :if="state.error">${state.error}</p>
+
+  <div :if="state.tab === 'empathise' && state.isTeam">
+    <div class="quads">
+      <section class="card quad" :for="q in state.quads">
+        <h4>${q.label}</h4>
+        <p class="quiet" :if="!q.notes.length">Nothing here yet.</p>
+        <article class="note" :for="n in q.notes">
+          <p class="body">${n.body}</p>
+          <p class="quiet">
+            <span class="tag">${n.data.source}</span>
+            <span class="tag" :if="n.code">${n.code}</span>
+            <a :if="n.data.url" :href="n.data.url" target="_blank" rel="noopener">source</a>
+            · ${n.author}
+          </p>
+          <button class="ghost small" :value="n.id" @click="startReport">Report</button>
+        </article>
+      </section>
+    </div>
+    <aside class="card guide"><p><b>Consent.</b> ${state.consentGuide}</p></aside>
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="evidence">
+      <h4>Add a note</h4>
+      <label>Quote or observation <textarea name="body" maxlength="1000" required></textarea></label>
+      <fieldset>
+        <legend>Where on the map?</legend>
+        <div class="checks">
+          <label :for="q in state.quads"><input type="radio" name="quadrant" :value="q.key" required> ${q.label}</label>
+        </div>
+      </fieldset>
+      <label>Where it came from
+        <select name="source">
+          <option value="interview">Interview</option>
+          <option value="observation">Observation</option>
+          <option value="playtest">Playtest</option>
+          <option value="survey">Survey</option>
+          <option value="desk">Desk research</option>
+        </select>
+      </label>
+      <label>Link to the source <span class="hint">optional</span> <input type="url" name="url" placeholder="https://"></label>
+      <label>Participant <span class="hint">their code, never a name</span>
+        <select name="participantId">
+          <option value="">Nobody in particular</option>
+          <option :for="pt in state.participants" :value="pt.id">${pt.code}</option>
+        </select>
+      </label>
+      <button type="submit">Add the note</button>
+    </form>
+  </div>
+
+  <div :if="state.tab === 'define'">
+    <section class="card" :for="v in state.povs">
+      <p class="body"><b>${v.body}</b></p>
+      <p class="quiet">${v.linkCount ? 'Built on ' + (v.linkCount === 1 ? 'one note' : v.linkCount + ' notes') : 'Not linked to evidence yet'} · ${v.author}</p>
+      <button class="ghost small" :value="v.id" @click="startReport">Report</button>
+    </section>
+    <section class="card" :for="q in state.hmws">
+      <p class="body"><b>${q.body}</b></p>
+      <ul class="hints">
+        <li :for="c in q.checkList" :class="c.ok ? 'ok' : ''"><span aria-hidden="true">${c.ok ? '✓' : '○'}</span> ${c.text}</li>
+      </ul>
+      <p class="quiet">${q.author}</p>
+      <button class="ghost small" :value="q.id" @click="startReport">Report</button>
+    </section>
+    <p class="quiet" :if="!state.povs.length && !state.hmws.length">No points of view yet.</p>
+
+    <form class="card" :if="state.canAdd" @submit="add" @input="povPreview">
+      <input type="hidden" name="kind" value="pov">
+      <h4>Point of view</h4>
+      <label>Who <input type="text" name="user" maxlength="200" required placeholder="e.g. A parent with a pushchair in Hove"></label>
+      <label>Needs <input type="text" name="need" maxlength="200" required placeholder="e.g. to know which ramps are open"></label>
+      <label>Because <input type="text" name="insight" maxlength="300" required placeholder="e.g. one closed ramp turns a 10 minute walk into 40"></label>
+      <p class="preview">${state.pov}</p>
+      <fieldset :if="state.evidence.length">
+        <legend>Built on <span class="hint">the notes behind it</span></legend>
+        <label class="inline pick" :for="e in state.evidence"><input type="checkbox" name="links" :value="e.id"> ${e.body}</label>
+      </fieldset>
+      <button type="submit">Add the point of view</button>
+    </form>
+
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="hmw">
+      <h4>How might we…</h4>
+      <label>Question <input type="text" name="body" maxlength="300" required placeholder="How might we…"></label>
+      <fieldset>
+        <legend>Check it</legend>
+        <label class="inline" :for="c in state.hmwChecks"><input type="checkbox" :name="c.name"> ${c.text}</label>
+      </fieldset>
+      <button type="submit">Add the question</button>
+    </form>
+  </div>
+
+  <div :if="state.tab === 'ideate'">
+    <p class="dots" :if="state.isTeam">Dots left: ${state.votesLeft}</p>
+    <p :if="state.isLead"><button class="ghost small" @click="nextRound">Start a new vote</button></p>
+    <section class="card" :for="g in state.ideaGroups">
+      <h4>${g.title}</h4>
+      <p class="quiet" :if="!g.ideas.length">No ideas yet.</p>
+      <article class="note" :for="i in g.ideas">
+        <p class="body">${i.body} <span class="tag gold" :if="i.data.chosen">chosen</span></p>
+        <p class="quiet" :if="i.data.chosen && i.data.reason">Why: ${i.data.reason}</p>
+        <p class="quiet">${i.author} · ${i.dots === 1 ? '1 dot' : i.dots + ' dots'}${i.mine ? ' (' + i.mine + ' yours)' : ''}</p>
+        <form class="row" :if="state.isTeam" @submit="vote">
+          <input type="hidden" name="itemId" :value="i.id">
+          <select name="dots" aria-label="Your dots for this idea">
+            <option value="0" :selected="i.mine === 0">0</option>
+            <option value="1" :selected="i.mine === 1">1</option>
+            <option value="2" :selected="i.mine === 2">2</option>
+            <option value="3" :selected="i.mine === 3">3</option>
+          </select>
+          <button class="ghost small" type="submit">Vote</button>
+        </form>
+        <form class="row" :if="state.isLead && !i.data.chosen" @submit="choose">
+          <input type="hidden" name="itemId" :value="i.id">
+          <input type="text" name="reason" aria-label="Why this idea" maxlength="300" required placeholder="Why this one?">
+          <button class="small" type="submit">Choose</button>
+        </form>
+        <button class="ghost small" :value="i.id" @click="startReport">Report</button>
+      </article>
+    </section>
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="idea">
+      <h4>Add an idea</h4>
+      <label>Idea <textarea name="body" maxlength="1000" required></textarea></label>
+      <label>For which question?
+        <select name="parentId">
+          <option :for="q in state.hmws" :value="q.id">${q.body}</option>
+          <option value="">Not tied to a question</option>
+        </select>
+      </label>
+      <button type="submit">Add the idea</button>
+    </form>
+  </div>
+
+  <div :if="state.tab === 'prototype'">
+    <section class="card" :for="pr in state.prototypes">
+      <p class="meta"><span class="tag">${pr.data.fidelity}</span> <span class="tag gold" :if="pr.data.trialRun">trial run done</span></p>
+      <p class="body"><b>${pr.body}</b></p>
+      <p :if="pr.data.question">Should answer: ${pr.data.question}</p>
+      <p :if="pr.data.link"><a :href="pr.data.link" target="_blank" rel="noopener">Open the prototype</a></p>
+      <ol class="steps"><li :for="st in pr.data.steps">${st}</li></ol>
+      <p class="quiet">${pr.author}</p>
+      <p class="row">
+        <button class="small" :if="pr.canEdit && !pr.data.trialRun" :value="pr.id" @click="trialRun">Trial run done</button>
+        <button class="ghost small" :value="pr.id" @click="startReport">Report</button>
+      </p>
+    </section>
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="prototype">
+      <h4>Add a prototype</h4>
+      <label>What it is <input type="text" name="body" maxlength="300" required></label>
+      <label>How finished?
+        <select name="fidelity">
+          <option value="paper">Paper</option>
+          <option value="clickable">Clickable</option>
+          <option value="working">Working</option>
+          <option value="wizard">Wizard of Oz (a person plays the system)</option>
+        </select>
+      </label>
+      <label>Link <span class="hint">optional</span> <input type="url" name="link" placeholder="https://"></label>
+      <label>Storyboard <span class="hint">5 to 15 steps, one per line</span> <textarea name="steps" rows="7" required></textarea></label>
+      <label>What should it answer? <input type="text" name="question" maxlength="300" required></label>
+      <label class="inline"><input type="checkbox" name="trialRun"> Trial run done</label>
+      <p></p>
+      <button type="submit">Add the prototype</button>
+    </form>
+  </div>
+
+  <div :if="state.tab === 'test' && state.isTeam">
+    <section class="card" :if="state.wave">
+      <h4>Linked playtest</h4>
+      <p>${state.wave ? state.wave.responses : 0} responses${state.wave && state.wave.averageScore ? ', average ' + state.wave.averageScore + ' out of 5' : ''}.</p>
+      <p :if="state.wave && state.wave.fixFirst.length"><b>Fix first:</b> ${this.themes(state.wave ? state.wave.fixFirst : [])}</p>
+      <p :if="state.wave && state.wave.keep.length"><b>Keep:</b> ${this.themes(state.wave ? state.wave.keep : [])}</p>
+      <p class="quiet">Totals and themes only: players' own words stay with them.</p>
+    </section>
+    <section class="card" :for="r in state.rounds">
+      <h4>Round on ${r.data.date}, ${r.data.participants === 1 ? '1 person' : r.data.participants + ' people'}</h4>
+      <p :if="r.body">${r.body}</p>
+      <ol><li :for="qq in r.data.questions">${qq}</li></ol>
+    </section>
+    <div class="quads" :if="state.rounds.length">
+      <section class="card quad" :for="c in state.cells">
+        <h4>${c.label}</h4>
+        <p class="quiet" :if="!c.notes.length">Nothing here yet.</p>
+        <article class="note" :for="n in c.notes">
+          <p class="body">${n.body}</p>
+          <p class="quiet"><span class="tag" :if="n.code">${n.code}</span> ${n.score} · ${n.author}</p>
+          <button class="ghost small" :value="n.id" @click="startReport">Report</button>
+        </article>
+      </section>
+    </div>
+    <section class="card" :if="state.findings.length">
+      <h4>Findings</h4>
+      <article class="note" :for="fd in state.findings">
+        <p class="body">${fd.body} <span class="tag gold" :if="fd.data.decision">${fd.data.decision}</span></p>
+        <form class="row" :if="fd.canEdit && !fd.data.decision" @submit="decideFinding">
+          <input type="hidden" name="itemId" :value="fd.id">
+          <select name="decision" aria-label="Decision">
+            <option value="keep">Keep</option><option value="change">Change</option><option value="drop">Drop</option><option value="investigate">Investigate</option>
+          </select>
+          <button class="small" type="submit">Decide</button>
+        </form>
+        <button class="ghost small" :value="fd.id" @click="startReport">Report</button>
+      </article>
+    </section>
+
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="test_round">
+      <h4>Plan a test round</h4>
+      <p class="quiet">About five people is enough to find most problems.</p>
+      <label>Date <input type="date" name="date" required></label>
+      <label>How many people <input type="number" name="participants" min="1" max="50" value="5" required></label>
+      <label>Questions this round answers <span class="hint">one per line</span> <textarea name="questions" required></textarea></label>
+      <label>Notes <span class="hint">optional</span> <input type="text" name="body" maxlength="300" value="Test round"></label>
+      <button type="submit">Add the round</button>
+    </form>
+    <form class="card" :if="state.canAdd && state.rounds.length" @submit="add">
+      <input type="hidden" name="kind" value="grid_note">
+      <h4>Add to the grid</h4>
+      <label>Round
+        <select name="parentId" @change="pickRound">
+          <option :for="r in state.rounds" :value="r.id" :selected="r.id === state.roundId">${r.data.date}</option>
+        </select>
+      </label>
+      <label>Box
+        <select name="cell">
+          <option :for="c in state.cells" :value="c.key">${c.label}</option>
+        </select>
+      </label>
+      <label>What they said or did <textarea name="body" maxlength="1000" required></textarea></label>
+      <label>Participant
+        <select name="participantId">
+          <option value="">Nobody in particular</option>
+          <option :for="pt in state.participants" :value="pt.id">${pt.code}</option>
+        </select>
+      </label>
+      <fieldset :if="state.roundQuestions.length">
+        <legend>Scorecard: did it work for them?</legend>
+        <div class="score" :for="qq in state.roundQuestions">
+          <span>${qq.text}</span>
+          <label class="inline"><input type="checkbox" :name="qq.name" value="yes"> It worked</label>
+        </div>
+      </fieldset>
+      <button type="submit">Add the note</button>
+    </form>
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="finding">
+      <h4>Add a finding</h4>
+      <label>Finding <textarea name="body" maxlength="1000" required></textarea></label>
+      <label>Decision
+        <select name="decision">
+          <option value="">Decide later</option>
+          <option value="keep">Keep</option><option value="change">Change</option><option value="drop">Drop</option><option value="investigate">Investigate</option>
+        </select>
+      </label>
+      <button type="submit">Add the finding</button>
+    </form>
+  </div>
+
+  <div :if="state.tab === 'implement'">
+    <section class="card" :for="hd in state.handovers">
+      <p class="body"><b>${hd.body}</b></p>
+      <p>Handed to ${hd.data.to}${hd.data.date ? ' on ' + hd.data.date : ''}. <a :if="hd.data.link" :href="hd.data.link" target="_blank" rel="noopener">Open it</a></p>
+      <p :if="hd.data.shareBack"><span class="tag gold">share-back sent</span> ${hd.data.shareBackNote}</p>
+      <form :if="hd.canEdit && !hd.data.shareBack" @submit="shareBack">
+        <input type="hidden" name="itemId" :value="hd.id">
+        <label>What you told the people who took part <textarea name="note" maxlength="1000" required></textarea></label>
+        <button class="small" type="submit">Share-back sent</button>
+      </form>
+      <button class="ghost small" :value="hd.id" @click="startReport">Report</button>
+    </section>
+    <form class="card" :if="state.canAdd" @submit="add">
+      <input type="hidden" name="kind" value="handover">
+      <h4>Hand it over</h4>
+      <label>What shipped or was handed over <input type="text" name="body" maxlength="300" required></label>
+      <label>To whom <input type="text" name="to" maxlength="200" required placeholder="e.g. Hove Park Residents' Association"></label>
+      <label>When <input type="date" name="date"></label>
+      <label>Link <input type="url" name="link" placeholder="https://" required></label>
+      <label class="inline"><input type="checkbox" name="shareBack"> Share-back sent</label>
+      <label>Share-back note <span class="hint">optional</span> <textarea name="shareBackNote" maxlength="1000"></textarea></label>
+      <button type="submit">Add the handover</button>
+    </form>
+  </div>
+
+  <div class="card choose-report" :if="state.reporting">
+    <p>Why are you reporting this?</p>
+    <p class="row">
+      <button class="ghost small" value="unkind" @click="sendReport">Unkind</button>
+      <button class="ghost small" value="spam" @click="sendReport">Spam</button>
+      <button class="ghost small" value="unsafe" @click="sendReport">Unsafe</button>
+      <button class="ghost small" value="" @click="sendReport">Cancel</button>
+    </p>
+  </div>
+  </div>
+</template>
+
+<script>
+  import { subscribe, set } from "../store.js";
+  import { api } from "../api.js";
+  import { subscribeProject, reloadProject, QUADRANTS, CELLS, HMW_CHECKS, CONSENT_GUIDE } from "../project.js";
+
+  const lines = (v) => String(v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+
+  export default class extends Lego {
+    state = {
+      p: null, tab: "", isTeam: false, isLead: false, canAdd: false, me: "", wave: null,
+      quads: [], participants: [], povs: [], hmws: [], evidence: [], ideaGroups: [], votesLeft: 3,
+      prototypes: [], rounds: [], cells: [], findings: [], handovers: [], roundId: "", roundQuestions: [],
+      pov: "… needs … because …", consentGuide: CONSENT_GUIDE,
+      hmwChecks: HMW_CHECKS.map((text, i) => ({ text, name: `check${i}` })),
+      note: "", error: "", reporting: "",
+    };
+
+    connected() {
+      this.offMe = subscribe((s) => { this.me = s.member?.id ?? ""; });
+      this.offProject = subscribeProject((ps) => this.show(ps));
+    }
+    disconnected() {
+      this.offMe?.();
+      this.offProject?.();
+    }
+
+    show(ps) {
+      const d = ps.data;
+      if (!d) return this.render({ p: null });
+      const p = d.project, tab = ps.tab || p.stage;
+      const isTeam = !!d.role, isLead = d.role === "lead";
+      const codes = Object.fromEntries((d.participants ?? []).map((x) => [x.id, x.code]));
+      const canEdit = (i) => isLead || i.member_id === this.me;
+      const items = d.items.map((i) => ({ ...i, code: codes[i.participant_id] ?? "", canEdit: canEdit(i), author: i.author ?? "Former member" }));
+      const of = (kind, stage) => items.filter((i) => i.kind === kind && (!stage || i.stage === stage));
+      const evidence = of("evidence");
+      const hmws = of("hmw").map((h) => ({
+        ...h, checkList: HMW_CHECKS.map((text, n) => ({ text, ok: !!(h.data.checks ?? [])[n] })),
+      }));
+      const ideas = of("idea").map((i) => ({ ...i, dots: d.votes.totals[i.id] ?? 0, mine: d.votes.mine[i.id] ?? 0 }));
+      const groups = hmws.map((h) => ({ title: h.body, ideas: ideas.filter((i) => i.parent_id === h.id) }));
+      const loose = ideas.filter((i) => !i.parent_id || !hmws.some((h) => h.id === i.parent_id));
+      if (loose.length || !groups.length) groups.push({ title: hmws.length ? "Other ideas" : "Ideas", ideas: loose });
+      const rounds = of("test_round");
+      const roundId = rounds.some((r) => r.id === this.state.roundId) ? this.state.roundId : (rounds.at(-1)?.id ?? "");
+      const grid = of("grid_note").map((n) => {
+        const round = rounds.find((r) => r.id === n.parent_id);
+        const yes = (n.data.answers ?? []).filter(Boolean).length;
+        const total = round?.data.questions.length ?? (n.data.answers ?? []).length;
+        return { ...n, score: total ? `${yes} of ${total} worked` : "" };
+      });
+      this.render({
+        p, tab, isTeam, isLead, wave: ps.wave,
+        canAdd: isTeam && tab === p.stage && (p.status === "active" || p.status === "paused"),
+        participants: d.participants ?? [],
+        quads: QUADRANTS.map(([key, label]) => ({ key, label, notes: evidence.filter((e) => e.data.quadrant === key) })),
+        evidence,
+        povs: of("pov").map((v) => ({ ...v, linkCount: v.linkCount ?? v.links.length })),
+        hmws, ideaGroups: groups, votesLeft: d.votes.left,
+        prototypes: of("prototype"),
+        rounds, roundId, roundQuestions: this.questionsOf(rounds, roundId),
+        cells: CELLS.map(([key, label]) => ({ key, label, notes: grid.filter((n) => n.data.cell === key) })),
+        findings: of("finding"),
+        handovers: of("handover"),
+      });
+    }
+
+    questionsOf(rounds, id) {
+      const r = rounds.find((x) => x.id === id);
+      return (r?.data.questions ?? []).map((text, i) => ({ text, name: `q${i}` }));
+    }
+    themes(list) {
+      return list.map((t) => `${t.label} (${t.players})`).join(", ");
+    }
+    pickRound(event) {
+      const roundId = event.target.value;
+      this.render({ roundId, roundQuestions: this.questionsOf(this.state.rounds, roundId) });
+    }
+    povPreview(event) {
+      const f = event.currentTarget;
+      const v = (n) => f.elements[n]?.value.trim() || "…";
+      this.render({ pov: `${v("user")} needs ${v("need")} because ${v("insight")}` });
+    }
+
+    bodyFor(kind, f) {
+      const g = (n) => f.get(n) ?? "";
+      switch (kind) {
+        case "evidence":
+          return { body: g("body"), participantId: g("participantId") || null, data: { quadrant: g("quadrant"), source: g("source"), url: g("url") } };
+        case "pov":
+          return { links: f.getAll("links"), data: { user: g("user"), need: g("need"), insight: g("insight") } };
+        case "hmw":
+          return { body: g("body"), data: { checks: HMW_CHECKS.map((_, i) => f.get(`check${i}`) === "on") } };
+        case "idea":
+          return { body: g("body"), parentId: g("parentId") || null };
+        case "prototype":
+          return { body: g("body"), data: { fidelity: g("fidelity"), link: g("link"), steps: lines(g("steps")), question: g("question"), trialRun: f.get("trialRun") === "on" } };
+        case "test_round":
+          return { body: g("body") || "Test round", data: { date: g("date"), participants: Number(g("participants")), questions: lines(g("questions")) } };
+        case "grid_note":
+          return {
+            body: g("body"), parentId: g("parentId") || null, participantId: g("participantId") || null,
+            data: { cell: g("cell"), answers: this.state.roundQuestions.map((q) => f.get(q.name) === "yes") },
+          };
+        case "finding":
+          return { body: g("body"), data: g("decision") ? { decision: g("decision") } : {} };
+        case "handover":
+          return { body: g("body"), data: { to: g("to"), date: g("date"), link: g("link"), shareBack: f.get("shareBack") === "on", shareBackNote: g("shareBackNote") } };
+      }
+      return {};
+    }
+
+    async act(fn, done) {
+      this.render({ error: "", note: "" });
+      try {
+        const out = await fn();
+        if (out?.quests) set({ quests: out.quests });
+        await reloadProject();
+        if (done) this.render({ note: done });
+        return true;
+      } catch (err) {
+        this.render({ error: err.message });
+        return false;
+      }
+    }
+
+    async add(event) {
+      event.preventDefault();
+      const form = event.target;
+      const f = new FormData(form);
+      const kind = f.get("kind");
+      if (await this.act(() => api.projects.addItem(this.state.p.id, { kind, ...this.bodyFor(kind, f) }), "Added.")) {
+        form.reset();
+        this.render({ pov: "… needs … because …" });
+      }
+    }
+    vote(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.act(() => api.projects.vote(this.state.p.id, f.get("itemId"), Number(f.get("dots"))));
+    }
+    nextRound() {
+      this.act(() => api.projects.nextRound(this.state.p.id), "A new vote has started. Everyone has three dots again.");
+    }
+    choose(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.act(() => api.projects.updateItem(this.state.p.id, f.get("itemId"), { data: { chosen: true, reason: f.get("reason") } }), "Chosen.");
+    }
+    trialRun(event) {
+      const id = event.currentTarget.value;
+      this.act(() => api.projects.updateItem(this.state.p.id, id, { data: { trialRun: true } }));
+    }
+    decideFinding(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.act(() => api.projects.updateItem(this.state.p.id, f.get("itemId"), { data: { decision: f.get("decision") } }));
+    }
+    shareBack(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.act(() => api.projects.updateItem(this.state.p.id, f.get("itemId"), { data: { shareBack: true, shareBackNote: f.get("note") } }));
+    }
+
+    startReport(event) {
+      this.render({ reporting: event.currentTarget.value, note: "" });
+      this.document.querySelector(".choose-report button")?.focus();
+    }
+    async sendReport(event) {
+      const reason = event.currentTarget.value, id = this.state.reporting;
+      this.render({ reporting: "" });
+      if (!reason) return;
+      try {
+        await api.report("item", id, reason);
+        this.render({ note: "Thanks. A moderator will take a look." });
+      } catch (err) {
+        this.render({ error: err.message });
+      }
+    }
+  }
+</script>
+
+<style>
+  h4 { font: 700 18px/1.2 var(--serif); margin: 0 0 10px; }
+  .quads { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 0 0 20px; }
+  .quad { margin: 0; }
+  .note { padding: 10px 0; border-top: 1px solid var(--line); }
+  .note:first-of-type { border-top: 0; }
+  .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 6px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+  .row select, .row input[type="text"] { width: auto; flex: 1 1 140px; padding: 6px 10px; }
+  .guide { background: var(--mist); }
+  .notice { background: var(--mist); font-weight: 600; }
+  .preview { font-style: italic; color: var(--pearl-soft); }
+  .pick { display: flex; margin: 0 0 8px; font-weight: 400; }
+  fieldset .inline { display: flex; margin: 0 0 8px; }
+  .score { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .score span { flex: 1 1 200px; }
+  .steps { padding-left: 22px; }
+  .dots { font-weight: 700; }
+  .choose-report { position: sticky; bottom: 12px; }
+</style>

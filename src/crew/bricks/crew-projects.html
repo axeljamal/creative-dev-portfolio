@@ -1,0 +1,129 @@
+<template>
+  <div class="page">
+  <p class="kicker">Projects</p>
+  <h2>Projects for Brighton and Hove</h2>
+  <p class="lead">Small teams from the crew work through six stages of design thinking with people who live here, from listening to handing something over.</p>
+
+  <p class="quiet" :if="state.loading">Opening the project board…</p>
+  <p class="error" role="alert" :if="state.error">${state.error}</p>
+  <p class="card" :if="!state.loading && !state.projects.length">No projects yet. ${state.member && state.member.isMaker ? 'Start the first one below.' : ''}</p>
+
+  <ul class="tiles">
+    <li class="card tile" :for="p in state.projects">
+      <p class="meta">
+        <span class="tag gold">${this.stageLabel(p.stage)}</span>
+        <span class="tag" :if="p.status !== 'active'">${p.status}</span>
+        <span class="tag" :if="p.kind === 'game'">game</span>
+      </p>
+      <h3><a :href="'#/projects/' + p.id">${p.title}</a></h3>
+      <p :if="p.hill">${p.hill}</p>
+      <p class="quiet">${p.area} · ${p.members === 1 ? '1 person' : p.members + ' people'} · updated ${this.when(p.updated_at)}</p>
+    </li>
+  </ul>
+
+  <p class="card" :if="state.loaded && !state.member"><a href="#/">Join the crew</a> as a maker to start or join a project.</p>
+  <p class="card" :if="state.member && !state.member.isMaker">Projects are for makers. <a href="#/me">Turn on “I make projects”</a> in your profile.</p>
+
+  <div :if="state.member && state.member.isMaker">
+    <button :if="!state.starting" @click="openStart">Start a project</button>
+    <form class="card" :if="state.starting" @submit="start">
+      <h3>Start a project</h3>
+      <p class="quiet">You'll lead it. Start from a problem people here have, not from a solution.</p>
+      <label>Title
+        <input type="text" name="title" maxlength="80" required placeholder="e.g. Getting to the seafront with a pushchair">
+      </label>
+      <label>Goal <span class="hint">who will be able to do what, and how you'll know</span>
+        <textarea name="hill" maxlength="300" placeholder="e.g. Parents in Hove can plan a step-free route to the beach in under five minutes."></textarea>
+      </label>
+      <label>The challenge <span class="hint">what's hard today, in a few lines</span>
+        <textarea name="challenge" maxlength="600"></textarea>
+      </label>
+      <label>Area
+        <input type="text" name="area" maxlength="60" value="Brighton & Hove">
+      </label>
+      <label>Kind
+        <select name="kind">
+          <option value="community">Community</option>
+          <option value="game">Game: linked to a playtest</option>
+        </select>
+      </label>
+      <label>How much say do the people it's for have?
+        <select name="participation" @change="pickParticipation">
+          <option value="inform" :selected="state.participation === 'inform'">Inform: we tell them what we're doing</option>
+          <option value="consult" :selected="state.participation === 'consult'">Consult: we ask and listen</option>
+          <option value="involve" :selected="state.participation === 'involve'">Involve: they take part throughout</option>
+          <option value="co-design" :selected="state.participation === 'co-design'">Co-design: we design it together</option>
+          <option value="co-produce" :selected="state.participation === 'co-produce'">Co-produce: we make and run it together</option>
+          <option value="empower" :selected="state.participation === 'empower'">Empower: they decide</option>
+        </select>
+      </label>
+      <label>Host group <span class="hint">optional: a local group you're working with</span>
+        <input type="text" name="hostName" maxlength="80">
+      </label>
+      <label>Host's website <span class="hint">optional</span>
+        <input type="url" name="hostUrl" maxlength="300" placeholder="https://">
+      </label>
+      <p class="error" role="alert" :if="state.formError">${state.formError}</p>
+      <p class="actions">
+        <button type="submit" :disabled="state.busy">Start it</button>
+        <button type="button" class="ghost" @click="closeStart">Cancel</button>
+      </p>
+    </form>
+  </div>
+  </div>
+</template>
+
+<script>
+  import { subscribe } from "../store.js";
+  import { api, ago } from "../api.js";
+  import { stageOf } from "../project.js";
+
+  export default class extends Lego {
+    state = { loaded: false, loading: true, member: null, projects: [], error: "", starting: false, busy: false, formError: "", participation: "consult" };
+
+    connected() {
+      this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
+      api.projects.list()
+        .then(({ projects }) => this.render({ projects, loading: false }))
+        .catch((err) => this.render({ loading: false, error: err.message }));
+    }
+    disconnected() {
+      this.off?.();
+    }
+    stageLabel(key) {
+      return stageOf(key).label;
+    }
+    when(iso) {
+      return ago(iso);
+    }
+    openStart() {
+      this.render({ starting: true, formError: "" });
+      this.document.querySelector("input[name=title]")?.focus();
+    }
+    pickParticipation(event) {
+      this.render({ participation: event.target.value });
+    }
+    closeStart() {
+      this.render({ starting: false });
+    }
+    async start(event) {
+      event.preventDefault();
+      const f = new FormData(event.target);
+      this.render({ busy: true, formError: "" });
+      try {
+        const { id } = await api.projects.create(Object.fromEntries(f));
+        location.hash = `#/projects/${id}`;
+      } catch (err) {
+        this.render({ busy: false, formError: err.message });
+      }
+    }
+  }
+</script>
+
+<style>
+  .tiles { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+  .tile { margin: 0; }
+  .tile h3 a { color: var(--ink); }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+</style>

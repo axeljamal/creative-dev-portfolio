@@ -1,0 +1,47 @@
+<template>
+  <section class="card">
+    <h3>My work</h3>
+    <p class="quiet">What you did on each project, in your words for a CV or a portfolio.</p>
+    <p class="quiet" :if="state.loaded && !state.projects.length">No projects yet. <a href="#/projects">Find one</a>.</p>
+    <article class="work" :for="w in state.projects">
+      <h4><a :href="'#/projects/' + w.id">${w.title}</a></h4>
+      <p class="quiet">${this.roles(w.roles)} · now in ${this.stage(w.stage)}${w.status !== 'active' ? ' (' + w.status + ')' : ''}</p>
+      <p :if="w.stages.length">You worked in ${this.stages(w.stages)}.</p>
+      <ul :if="w.decisions.length">
+        <li :for="dc in w.decisions">${this.decision(dc)}: ${dc.reason}</li>
+      </ul>
+      <p :if="w.playbacks">You shared playbacks with the crew.</p>
+      <p :for="ho in w.handovers">Handed over: ${ho.body} <a :if="ho.link" :href="ho.link" target="_blank" rel="noopener">link</a></p>
+    </article>
+    <p class="error" :if="state.error">${state.error}</p>
+  </section>
+</template>
+
+<script>
+  import { api } from "../api.js";
+  import { stageOf, ROLE_LABELS } from "../project.js";
+
+  export default class extends Lego {
+    state = { loaded: false, projects: [], error: "" };
+
+    connected() {
+      api.myWork()
+        .then(({ projects }) => this.render({ loaded: true, projects }))
+        .catch((err) => this.render({ loaded: true, error: err.message }));
+    }
+    roles(list) { return list.map((r) => ROLE_LABELS[r] ?? r).join(", "); }
+    stage(k) { return stageOf(k).label; }
+    stages(list) { return list.map((k) => stageOf(k).label).join(", "); }
+    decision(dc) {
+      if (dc.kind === "stage") return `Moved to ${stageOf(dc.to_stage).label}`;
+      return { start: "Started it", pause: "Paused it", close: "Closed it", done: "Marked it done", reopen: "Reopened it" }[dc.kind] ?? dc.kind;
+    }
+  }
+</script>
+
+<style>
+  h4 { font: 700 18px/1.2 var(--serif); margin: 0 0 4px; }
+  .work { padding: 12px 0; border-top: 1px solid var(--line); }
+  .work:first-of-type { border-top: 0; }
+  ul { padding-left: 20px; }
+</style>

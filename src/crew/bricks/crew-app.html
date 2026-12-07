@@ -8,6 +8,7 @@
       <a href="#/" :aria-current="this.here('home')">Home</a>
       <a href="#/deck" :aria-current="this.here('deck')">Deck</a>
       <a href="#/playtest" :aria-current="this.here('playtest')">Playtest</a>
+      <a href="#/projects" :aria-current="this.here('projects')">Projects</a>
       <a href="#/team" :aria-current="this.here('team')">Team</a>
       <a href="#/me" :aria-current="this.here('me')">Me</a>
     </nav>
@@ -17,6 +18,8 @@
     <crew-deck :if="state.route === 'deck'"></crew-deck>
     <crew-playtest :if="state.route === 'playtest'"></crew-playtest>
     <crew-team :if="state.route === 'team'"></crew-team>
+    <crew-projects :if="state.route === 'projects' && !state.projectId"></crew-projects>
+    <crew-project :if="state.route === 'projects' && state.projectId"></crew-project>
     <crew-profile :if="state.route === 'me'"></crew-profile>
     <crew-signin :if="state.route === 'signin'"></crew-signin>
   </main>
@@ -36,18 +39,22 @@
 <script>
   import { load } from "../store.js";
 
-  const ROUTES = ["home", "deck", "playtest", "team", "me", "signin"];
+  const ROUTES = ["home", "deck", "playtest", "projects", "team", "me", "signin"];
+  const projectOf = () => location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
   const routeOf = () => {
     const r = location.hash.replace(/^#\/?/, "").split(/[/?]/)[0];
     return ROUTES.includes(r) ? r : "home";
   };
 
   export default class extends Lego {
-    state = { route: routeOf() };
+    state = { route: routeOf(), projectId: projectOf() };
 
     init() {
       this.onHash = () => {
-        this.render({ route: routeOf() });
+        const route = routeOf(), projectId = projectOf();
+        const moved = route !== this.state.route || projectId !== this.state.projectId;
+        this.render({ route, projectId });
+        if (!moved) return;
         window.scrollTo({ top: 0 });
       };
     }
