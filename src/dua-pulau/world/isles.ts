@@ -8,6 +8,7 @@ import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import type { PlaceId } from "../places";
 import { buildBale, buildBuoy, buildGate, buildGroyne, buildGuestHouse, buildHuts, buildLighthouse, buildPalms, buildPavilion, buildPier, buildPip, buildPlanter, buildPlinth, buildRocks, buildSupper, buildTrees, glow, groundShade, type HutProject } from "./models";
 import { NIGHT, type Stage, clamp, coarse, reduce, wrap } from "./stage";
+import { mergeStill } from "./merge";
 import { buildBrickFlora, buildBrickLand } from "./brick";
 import { beamAt } from "./hull";
 import { ISLANDS, addClear, addPad, buildShore, buildTerrain, dockFor, heightAt, nearestIsland, scatter, smooth } from "./terrain";
@@ -84,7 +85,10 @@ export type Isles = {
   update(t: number, dt: number, env: { bob: number; dusk: number; weather: Weather | null; found: Set<PlaceId>; camPos: THREE.Vector3; moored: PlaceId | null; near: PlaceId | null }): { loom: boolean; lighthouse: number };
   /** what the engine needs for mooring: the bale's kettles, each place's model (the camera keeps out of it), and the
    *  way out to sea from a site */
-  parts: { bale: ReturnType<typeof buildBale>; placed: Map<PlaceId, THREE.Object3D>; out: (s: Site) => THREE.Vector2 };
+  parts: { bale: ReturnType<typeof buildBale>; placed: Map<PlaceId, THREE.Object3D>; out: (s: Site) => THREE.Vector2 };  /** draw everything on the islands that never moves as a few merged meshes (one per material and island): the same
+   *  picture for a fraction of the draws. What update() turns, opens, lifts or swaps is left as it is. Once only; for
+   *  a world nobody walks up to and clicks on. Returns how many meshes went in and how many came out. */
+  lighten(): { from: number; to: number };
 };
 
 /** markers: false leaves out the place beacons (the mooring floats and their beams) */
@@ -491,5 +495,15 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
       return { loom, lighthouse: awake.lighthouse };
     },
     parts: { bale, placed, out },
+    lighten() {
+      // all that update() and life() move: each of these, and everything under it, stays its own object
+      const moving = new Set<THREE.Object3D>([
+        ...bale.gongs, guest.door, guest.beater, guest.shuttle, plinth.seat, pier.flag, ...supper.candles, pip.group,
+        ...huts.huts.flatMap((h) => h.doors), lighthouse.cups, lighthouse.beam, lighthouse.vane, buoy.group,
+        ...gulls.map((g) => g.g), ...[...markers.values()].map((m) => m.g), ...farGlass.map((f) => f.o),
+      ]);
+      const [, WF] = ISLANDS;
+      return mergeStill(scene, { skip: (o) => moving.has(o), bin: (at) => (Math.hypot(at.x - WF.x, at.z - WF.z) < Math.hypot(at.x - MD.x, at.z - MD.z) ? 1 : 0) });
+    },
   };
 }

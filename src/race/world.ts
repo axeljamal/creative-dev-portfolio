@@ -3,6 +3,7 @@
 // tell it. This file is its own chunk, so three.js arrives only with the world.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeStill } from "../dua-pulau/world/merge";
 import { buildIsles, type Isles } from "../dua-pulau/world/isles";
 import { plasticize } from "../dua-pulau/world/brick";
 import { handling, type Design } from "../yard/design";
@@ -71,6 +72,9 @@ export function createRaceWorld(canvas: HTMLCanvasElement, opts: { quality: Qual
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     if (o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis() < 1) o.castShadow = false;
   });
+  // and what never moves is drawn as a few merged meshes: some 2,800 island meshes, each drawn again in every pass
+  // (view, shadows, the sea's mirror, occlusion), were the frame. The brick world is instanced already.
+  if (!opts.brick) isles.lighten();
   if (import.meta.env.DEV) Object.assign(window, { __raceStage: stage }); // dev only: for comparing the look with the home page
 
   // ---------- the fleet ----------
@@ -459,6 +463,13 @@ export function createRaceWorld(canvas: HTMLCanvasElement, opts: { quality: Qual
   // shadows, cost a phone a third of its frame rate. A rival casts no shadow, and every part of her that never moves
   // on its own (all but the sails, their yards and the pennants) is merged into one mesh per material: the same
   // shapes and paint in a handful of draws.
+  /** her own boat and the ghost of her best run keep their shadows and every moving part, and are merged the same way:
+   *  three hundred draws in each pass become a dozen */
+  function gather(p: Built, sheer: boolean) {
+    const moving = new Set<THREE.Object3D>([...p.sails, p.flag, p.foreFlag]);
+    p.sails.forEach((s) => s.parent && s.parent !== p.boat && moving.add(s.parent));
+    mergeStill(p.boat, { skip: (o) => moving.has(o), sheer });
+  }
   function lighten(p: Built) {
     const boat = p.boat, moving = new Set<THREE.Object3D>([...p.sails, p.flag, p.foreFlag]);
     p.sails.forEach((s) => s.parent && s.parent !== boat && moving.add(s.parent)); // today's yards turn with their sail
@@ -547,6 +558,7 @@ export function createRaceWorld(canvas: HTMLCanvasElement, opts: { quality: Qual
           : design === "cruising" ? createVessel<Built>(scene, { ghost, wake, build: () => buildCruisingPinisi(tint) })
           : (createVessel(scene, { tint, ghost, wake }) as Vessel<Built>);
         if (rival) lighten(v.pinisi), others.add(v);
+        else if (!(id === "you" && yard) && !v.pinisi.row) gather(v.pinisi, !!ghost); // a Yard boat, or one with oars, is left as built
         if (id === "you" && yard) v.st.kit = handling(yard); // the yard boat sails as her stats say
         fleet.set(id, v);
         player ??= v;
