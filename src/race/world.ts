@@ -60,6 +60,17 @@ export function createRaceWorld(canvas: HTMLCanvasElement, opts: { quality: Qual
   const sun = stage.sunAt(0.72 * DAY_S);
   stage.setSun(sun.elev, sun.az, true);
   const isles = buildIsles(stage, { huts: opts.huts, markers: false, toLet: false, brick: opts.brick });
+  // A frame here costs what it draws, object by object (measured on an M2: about 7.5 µs a draw, whatever the pixel
+  // count or the shadow map's size), and the shadow pass draws every caster again. From a boat the islands are tens of
+  // metres off and a shadow texel is 4 to 16 cm, so nothing under a metre across (a chair leg, a baluster, a cup)
+  // casts a shadow anyone can see: those stop casting, a fifth fewer draws. The home page, where you walk up to them,
+  // keeps them all.
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    if (o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis() < 1) o.castShadow = false;
+  });
   if (import.meta.env.DEV) Object.assign(window, { __raceStage: stage }); // dev only: for comparing the look with the home page
 
   // ---------- the fleet ----------

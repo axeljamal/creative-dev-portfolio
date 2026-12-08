@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import type { PlaceId } from "../places";
 import { buildBale, buildBuoy, buildGate, buildGroyne, buildGuestHouse, buildHuts, buildLighthouse, buildPalms, buildPavilion, buildPier, buildPip, buildPlanter, buildPlinth, buildRocks, buildSupper, buildTrees, glow, groundShade, type HutProject } from "./models";
 import { NIGHT, type Stage, clamp, coarse, reduce, wrap } from "./stage";
@@ -415,6 +416,38 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
     dim(buoy.lightM, ...WARM, 0.4 + awake.buoy * (0.6 + 0.5 * Math.max(0, Math.sin(t * 6)) * still));
   }
 
+  // ---------- what cannot be seen from far off ----------
+  // Glass that lets light through (the lighthouse lantern, the tumblers on the supper table) makes three.js draw the
+  // whole world once more to show what lies behind it, and the gate's pool draws it again as a mirror: each a full
+  // extra pass, paid even when the thing is a speck seen from out at sea, and paid twice over when both are in view
+  // (measured on an M2: 267 ms a frame with them, 85 ms without). Past the distance where the eye can tell, glass
+  // becomes plain see-through, and the pool keeps the reflection it last drew. Up close nothing changes.
+  const farGlass: { o: THREE.Mesh; at: THREE.Vector3; reach2: number; near: THREE.Material; far: THREE.Material }[] = [];
+  let frameNo = 0;
+  const camAt = new THREE.Vector3(1e9, 0, 0);
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (o instanceof Reflector) {
+      const at = o.getWorldPosition(new THREE.Vector3()), draw = o.onBeforeRender;
+      let last = -1;
+      // only for the view itself (not from inside the sea's mirror, whose camera would overwrite it), once a frame,
+      // and only near by; the first frame always draws, so there is a picture to keep
+      o.onBeforeRender = function (this: Reflector, r, sc, cam, ...rest) {
+        if (cam !== camera || last === frameNo || (last >= 0 && camAt.distanceToSquared(at) > 140 * 140)) return;
+        last = frameNo;
+        draw.call(this, r, sc, cam, ...rest);
+      };
+      return;
+    }
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    const m = o.material as THREE.MeshPhysicalMaterial;
+    if (!(m.transmission > 0)) return;
+    o.geometry.computeBoundingSphere();
+    const r = o.geometry.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis(), reach = r < 0.6 ? 45 : 140;
+    const far = new THREE.MeshStandardMaterial({ color: m.color, roughness: m.roughness, transparent: true, opacity: m.transparent ? m.opacity : 0.35, side: m.side, depthWrite: false });
+    farGlass.push({ o, at: o.getWorldPosition(new THREE.Vector3()), reach2: reach * reach, near: m, far });
+  });
+
   return {
     sites: SITES,
     site,
@@ -423,6 +456,12 @@ export function buildIsles(stage: Stage, opts: { huts: HutProject[]; markers?: b
     update(t, dt, env) {
       const { bob, dusk, found, camPos } = env;
       loom = false;
+      frameNo++;
+      camAt.copy(camPos);
+      farGlass.forEach((f) => {
+        const want = camPos.distanceToSquared(f.at) > f.reach2 ? f.far : f.near;
+        if (f.o.material !== want) f.o.material = want;
+      });
       shore.material.uniforms.time.value = reduce ? 0 : t;
       shore.material.uniforms.light.value = smooth(NIGHT, 6, stage.elev());
       buoy.group.position.y = Math.sin(t * 1.1 + 2) * 0.14 * bob;

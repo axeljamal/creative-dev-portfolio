@@ -163,6 +163,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: { quality?: Quality
   });
   water.rotation.x = -Math.PI / 2;
   water.material.uniforms.size.value = 2; // broad, slow swells: at 4 the ripples tiled into dark camouflage blotches
+  // the sea's mirror is a second drawing of the whole world: once a frame is enough. Without this it was drawn again
+  // for every pass that meets the sea (the pass behind see-through glass, the gate pool's own mirror).
+  let frameNo = 0, mirrored = -1;
+  {
+    const draw = water.onBeforeRender;
+    water.onBeforeRender = function (this: Water, r, sc, cam, ...rest) {
+      if (cam !== camera || mirrored === frameNo) return;
+      mirrored = frameNo;
+      draw.call(this, r, sc, cam, ...rest);
+    };
+  }
   scene.add(water);
   if (opts.brick) {
     water.visible = false; // hidden, it renders no mirror either
@@ -344,7 +355,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: { quality?: Quality
     tick(t) {
       water.material.uniforms.time.value = t * 0.45;
     },
-    render: () => composer.render(),
+    render: () => {
+      frameNo++;
+      composer.render();
+    },
     inView: () => inView,
     sun,
     gtao,
