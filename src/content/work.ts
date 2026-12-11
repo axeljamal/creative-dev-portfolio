@@ -62,7 +62,7 @@ export const caseStudies: CaseStudy[] = [
     approach:
       "Windfall turns surplus food into small hosted suppers for three to eight neighbours. It began as a clickable prototype and is now a finished React Native app with Expo Router: discover a supper, take a chair, host your own table, chat with your table, with an ID check and a trust and safety layer. Dark mode follows the phone, sound chimes when switched on, and the mark is a sketch logo with a stippled gust.",
     result:
-      "The finished app is live at windfall.marea-dvipa.uk and windfall.expo.app. The Windfall Story tells how it went from an idea to a working app, scroll by scroll, with the real app playing beside each chapter; the demo is the same app on the pilot’s sample data, for showing people. Types, app tests and database security tests run in CI. Piloting in Brighton and Hove. Try it here: jump the demo to any screen, play the day’s windfall, take a chair at a supper, host a table.",
+      "The finished app is live at windfall.marea-dvipa.uk and windfall.expo.app. The Windfall Story tells how it went from an idea to a working app, scroll by scroll, with the real app playing beside each chapter; the demo is the same app on sample data, for showing people. Types, app tests and database security tests run in CI. Being tested in Brighton and Hove. Try it here: jump the demo to any screen, play the day’s windfall, take a chair at a supper, host a table.",
     pageLink: "https://windfall.marea-dvipa.uk",
     previews: [
       { label: "Demo", url: "https://demo.marea-dvipa.uk", frame: "phone", blurb: "A teaser: the demo plays itself, with sound; tap a screen to jump there", reel: true, screens: [
