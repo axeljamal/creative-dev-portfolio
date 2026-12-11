@@ -6,9 +6,9 @@ import type { ShipId } from "./world/engine";
 
 /** what Pip says, a line at a time, the first time the pinisi gets under way */
 export const TALK = [
-  "Welcome aboard! I'm Pip, your crew. This is Axel's portfolio, and you sail it: two islands, ten places, and a piece of work waiting at each.",
+  "Welcome aboard! I'm Pip, your crew. This is Axelle's portfolio, and you sail it: two islands, ten places, and a piece of work waiting at each.",
   "West lies Marea Dvīpa, a studio for batik and ikat patterns. East lies Windfall, an app for sharing surplus food. The medallion floats in the strait between them.",
-  "Steer her yourself, or pick a place from the log and she will take you there. Moor to read the work, and tap me any time to ask about Axel.",
+  "Steer her yourself, or pick a place from the log and she will take you there. Moor to read the work, and tap me any time to ask about Axelle.",
 ];
 
 /** the × at the top of every panel: it stays in view as the panel scrolls */

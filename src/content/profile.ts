@@ -1,7 +1,7 @@
 import cv from "../assets/cv.pdf";
 
 export const profile = {
-  name: "Axel Jamal",
+  name: "Axelle Jamal",
   title: "Founder & Design Engineer, Marea Dvīpa",
   location: "Brighton & Hove, UK",
   intro:

@@ -29,7 +29,7 @@
 }
 .dp-kicker {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--dp-gold);
@@ -38,13 +38,17 @@
 .dp-kicker.is-wf { color: var(--dp-ember); }
 .dp-kicker.is-strait { color: var(--dp-teal); }
 .dp-home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: rgba(244, 238, 227, 0.75);
   text-decoration: none;
 }
+.dp-gate > .dp-home { min-height: 44px; }
 .dp-home:hover { color: var(--dp-gold); }
 
 /* ---------- the lamp screen ---------- */
@@ -71,7 +75,7 @@
 }
 .dp-gate h1 em { color: var(--dp-gold); }
 .dp-gate p { margin: 0; font-size: 17px; line-height: 1.55; color: rgba(244, 238, 227, 0.86); max-width: 44ch; }
-.dp-gate .dp-small { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; color: rgba(244, 238, 227, 0.55); }
+.dp-gate .dp-small { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; color: rgba(244, 238, 227, 0.55); }
 .dp-btns { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
 .dp-btn {
   display: inline-flex;
@@ -101,7 +105,8 @@
 .dp-hud > * { pointer-events: auto; }
 .dp-hud-tl { position: absolute; top: clamp(14px, 2.4vw, 24px); left: clamp(16px, 3vw, 32px); display: grid; gap: 2px; text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55); }
 .dp-hud-tl strong { font-family: var(--font-display); font-size: clamp(26px, 3.2vw, 38px); font-weight: 600; line-height: 1; margin-top: 8px; }
-.dp-hud-tl span { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dp-gold); }
+/* the waters' name sits on a dark chip: behind it is sky or sea, whatever the hour */
+.dp-hud-tl span { justify-self: start; padding: 4px 9px; border-radius: 999px; background: rgba(14, 12, 9, 0.6); text-shadow: none; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dp-gold); }
 .dp-hud-tr { position: absolute; top: clamp(14px, 2.4vw, 24px); right: clamp(12px, 3vw, 32px); display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .dp-pill {
   font-family: var(--font-mono);
@@ -329,7 +334,7 @@ button.dp-pill:hover, button.dp-pill[aria-expanded="true"] { border-color: var(-
 .dp-isle li { padding: 18px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
 .dp-isle h4 { font-family: var(--font-display); font-size: 24px; font-weight: 600; margin: 0; line-height: 1.1; }
 .dp-isle p { margin: 6px 0 0; font-size: 15.5px; line-height: 1.55; color: var(--ink-2); }
-.dp-isle .dp-where { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 4px; }
+.dp-isle .dp-where { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 4px; }
 .dp-links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .dp-links a, .dp-links button { font: 700 14.5px var(--font-sans); color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: #c39b65; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .dp-credit { margin: 44px 0 0; max-width: 70ch; font-size: 14.5px; line-height: 1.6; color: var(--ink-2); }

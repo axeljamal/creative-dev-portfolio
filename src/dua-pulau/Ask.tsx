@@ -1,4 +1,4 @@
-// Ask Pip: a visitor's questions about Axel and the work, answered from the portfolio's own words by /api/ask.
+// Ask Pip: a visitor's questions about Axelle and the work, answered from the portfolio's own words by /api/ask.
 // When one place holds the answer he offers to sail there, through the same autopilot as the Log.
 import { CloseX } from "./Log";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -6,7 +6,7 @@ import { place, type PlaceId } from "./places";
 
 export type AskLine = { role: "user" | "assistant"; content: string; sail?: PlaceId };
 
-const STARTERS = ["Who made all this?", "What are Axel's skills?", "How does Windfall work?", "How was this world built?"];
+const STARTERS = ["Who made all this?", "What are Axelle's skills?", "How does Windfall work?", "How was this world built?"];
 const RESTING = "Pip is having a nap just now. The Log will still take you to every place.";
 /** hosts his replies may link to; any other address stays plain text */
 const LINK_HOSTS = ["marea-dvipa.uk", "github.com", "linkedin.com", "windfall.expo.app"];
@@ -54,12 +54,12 @@ export function Ask({ thread, setThread, onSail, onClose }: { thread: AskLine[];
   };
 
   return (
-    <section id="dp-ask" className="dp-menu dp-ask" aria-label="Ask Pip about Axel and the work" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <section id="dp-ask" className="dp-menu dp-ask" aria-label="Ask Pip about Axelle and the work" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <CloseX label="Close Ask Pip" onClose={onClose} />
       <div className="dp-log-head">
         <p className="dp-kicker">Pip, the crew</p>
-        <h2>Ask me about Axel.</h2>
-        <p>Their work, how it's built, their skills and experience. Answers come from Axel's portfolio, written by an AI model, so check anything important at the place itself.</p>
+        <h2>Ask me about Axelle.</h2>
+        <p>Their work, how it's built, their skills and experience. Answers come from Axelle's portfolio, written by an AI model, so check anything important at the place itself.</p>
       </div>
       <div className="dp-ask-thread" aria-live="polite">
         {thread.length === 0 && (

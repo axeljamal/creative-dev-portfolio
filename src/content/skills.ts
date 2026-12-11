@@ -71,7 +71,7 @@ export const skills: { name: string; icon: IconType }[] = [
 
 export type Skill = { name: string; icon: IconType; where: string };
 
-// The portfolio's skills, by area, each with where it can be seen in Axel's own work. Only skills a project here
+// The portfolio's skills, by area, each with where it can be seen in Axelle's own work. Only skills a project here
 // shows are listed; the flat list above keeps the CV's order for the welcome film.
 export const skillGroups: { area: string; skills: Skill[] }[] = [
   {
@@ -143,6 +143,6 @@ export const skillGroups: { area: string; skills: Skill[] }[] = [
   },
 ];
 
-// How Axel works with Claude Code; Pip's brief quotes it so visitors can ask.
+// How Axelle works with Claude Code; Pip's brief quotes it so visitors can ask.
 export const workingWithClaude =
-  "Axel works with Claude Code in the terminal as a pair: specs and plans first, then builds, runs the tests and browser checks, and deploys from the command line through CI/CD, keeping a decision log and a fix log as she goes.";
+  "Axelle works with Claude Code in the terminal as a pair: specs and plans first, then builds, runs the tests and browser checks, and deploys from the command line through CI/CD, keeping a decision log and a fix log as she goes.";

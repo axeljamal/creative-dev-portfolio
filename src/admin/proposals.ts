@@ -77,7 +77,7 @@ export function draftReply(message: Message, proposal?: Proposal, now = new Date
     );
   }
   lines.push("", "Would a 20-minute call next week suit you? I'm free most days.", "");
-  lines.push("Best wishes,", "Axel Jamal", "Marea Dvīpa · 07356 181808", "axelle.marea-dvipa.uk");
+  lines.push("Best wishes,", "Axelle Jamal", "Marea Dvīpa · 07356 181808", "axelle.marea-dvipa.uk");
   return lines.join("\n");
 }
 

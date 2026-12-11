@@ -80,7 +80,7 @@ function AxelleCard({ centre }: { centre: boolean }) {
     <div className="about-portrait">
       <img
         src={portrait}
-        alt="Axel Jamal standing, in a mustard turtleneck, cream wide-leg trousers and black ankle boots"
+        alt="Axelle Jamal standing, in a mustard turtleneck, cream wide-leg trousers and black ankle boots"
         width={600}
         height={1208}
         draggable={false}
@@ -88,7 +88,7 @@ function AxelleCard({ centre }: { centre: boolean }) {
       <PipBeside active={centre && !asking} onAsk={() => setAsking(true)} />
       {/* who's who, in brick speech boxes: hers by her shoulder, Pip's (his button) over him */}
       <p className="brick-say brick-say-axel">
-        <b>Axel Jamal</b>
+        <b>Axelle Jamal</b>
         <span>Founder &amp; Design Engineer</span>
       </p>
       {centre && asking && <PipChat onClose={() => setAsking(false)} />}
@@ -100,7 +100,7 @@ const handle = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(
 
 // the ring, from the middle card rightwards; the last two cards sit to Axelle's left
 const cards: FlowItem[] = [
-  { name: "Axel Jamal", body: (centre: boolean) => <AxelleCard centre={centre} /> },
+  { name: "Axelle Jamal", body: (centre: boolean) => <AxelleCard centre={centre} /> },
   {
     name: "Intro",
     body: () => (
@@ -141,7 +141,7 @@ export function About() {
         items={cards}
         index={pick}
         onIndex={setPick}
-        label="About Axel"
+        label="About Axelle"
         noun="card"
         hint="Slide the cards to browse: the intro, each set of skills, contact and socials."
       />

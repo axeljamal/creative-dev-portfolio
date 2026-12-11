@@ -17,7 +17,7 @@
   --ink-2: rgb(14 12 9 / 0.7);
   --accent: #c39b65;
   /* deep gold so white button text passes WCAG AA */
-  --accent-solid: #7a5a22;
+  --accent-solid: #5e4317; /* 4.5:1 on the tan of the motif field, not only on the canvas */
   --on-accent: #ffffff;
   --sun: #e0c27e;
   --leaf: #1f5c63;

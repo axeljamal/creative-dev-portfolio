@@ -82,8 +82,8 @@ body {
   background: radial-gradient(circle at 50% 100%, var(--yellow) 0 5.5px, var(--ink) 6px 8px, transparent 8.5px) 0 0 / 22px 18px repeat-x;
 }
 .yd-home .yd-kicker {
-  color: var(--red);
-  font-size: 11px;
+  color: #a81507; /* the brick red is 3.9:1 on the yellow plate; this is 5:1 */
+  font-size: 12px;
 }
 .yd-title {
   font-size: 28px;
@@ -353,10 +353,10 @@ body {
   background: rgba(255, 255, 255, 0.85);
   font-size: 12px;
 }
-.yd-credit a { color: var(--blue); }
+.yd-credit a { color: var(--blue); display: inline-block; padding: 5px 0; }
 
 @media (max-width: 720px), (max-aspect-ratio: 4/5) {
-  .yd-credit { bottom: auto; top: 76px; font-size: 11px; max-width: calc(100% - 24px); }
+  .yd-credit { bottom: auto; top: 76px; font-size: 12px; max-width: calc(100% - 24px); }
   .yd-title { font-size: 22px; }
   .yd-links a { padding: 6px 11px; font-size: 14px; }
   .yd-panel {

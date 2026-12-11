@@ -6,8 +6,8 @@ import pip from "../assets/pip-wave.webp";
 
 type Line = { role: "user" | "assistant"; content: string };
 
-const STARTERS = ["Who is Axel?", "What are Axel's skills?", "How does Windfall work?", "How was this site built?"];
-const RESTING = "Pip is having a nap just now. Axel's email is hello@marea-dvipa.uk.";
+const STARTERS = ["Who is Axelle?", "What are Axelle's skills?", "How does Windfall work?", "How was this site built?"];
+const RESTING = "Pip is having a nap just now. Axelle's email is hello@marea-dvipa.uk.";
 const LINK_HOSTS = ["marea-dvipa.uk", "github.com", "linkedin.com", "windfall.expo.app"];
 const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -22,7 +22,7 @@ export function PipBeside({ active, onAsk }: { active: boolean; onAsk: () => voi
     }, reduce ? 0 : 320);
   };
   return (
-    <button type="button" className={`about-pip${hop ? " is-hop" : ""}`} onClick={tap} aria-label="Ask Pip about Axel" tabIndex={active ? 0 : -1}>
+    <button type="button" className={`about-pip${hop ? " is-hop" : ""}`} onClick={tap} aria-label="Ask Pip about Axelle" tabIndex={active ? 0 : -1}>
       <span className="about-pip-shadow" aria-hidden="true" />
       <img src={pip} alt="" width={320} height={320} draggable={false} />
       <span className="brick-say brick-say-pip">
@@ -83,7 +83,7 @@ export function PipChat({ onClose }: { onClose: () => void }) {
     // keys and presses stay in here: arrows move the caret, not the cards, and selecting text is not a slide
     <section
       className="about-chat"
-      aria-label="Ask Pip about Axel"
+      aria-label="Ask Pip about Axelle"
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Escape") onClose();
@@ -94,8 +94,8 @@ export function PipChat({ onClose }: { onClose: () => void }) {
         <LuX aria-hidden="true" />
       </button>
       <p className="about-card-eyebrow">Pip, from Dua Pulau</p>
-      <h3 className="about-chat-title">Ask me about Axel.</h3>
-      <p className="about-chat-note">Answers come from Axel's portfolio, written by an AI model, so check anything important.</p>
+      <h3 className="about-chat-title">Ask me about Axelle.</h3>
+      <p className="about-chat-note">Answers come from Axelle's portfolio, written by an AI model, so check anything important.</p>
       <div className="about-chat-thread" aria-live="polite">
         {thread.length === 0 && (
           <div className="about-chat-starters">

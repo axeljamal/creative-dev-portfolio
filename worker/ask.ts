@@ -1,4 +1,4 @@
-// POST /api/ask: Pip answers a visitor's question about Axel and the work, from the portfolio's own words only.
+// POST /api/ask: Pip answers a visitor's question about Axelle and the work, from the portfolio's own words only.
 // Live, the model is Gemma 4 on Cloudflare Workers AI (no key to keep). On a laptop, HELMSMAN_LLM=ollama in .dev.vars
 // sends the same conversation to a local Ollama model instead, so the chat can be built offline for free.
 import { PIP_BRIEF, PLACE_IDS } from "../src/dua-pulau/brief";
@@ -53,7 +53,7 @@ function answer(raw: string) {
   const id = text.match(/^\s*SAIL:\s*([a-z]+)\s*$/im)?.[1]?.toLowerCase();
   text = text.replace(/^\s*SAIL:.*$/gim, "").trim();
   if (/```|Rules you always keep|^FACTS$|^\[(?:gate|pier|buoy)\]|\(sail id: [a-z]+;/m.test(text)) {
-    return { reply: "That's not for these waters. Ask me about Axel's work, or where to sail next." };
+    return { reply: "That's not for these waters. Ask me about Axelle's work, or where to sail next." };
   }
   text = text.replace(/\*\*|__|^#+\s*|^\s*[*-]\s+/gm, "").replace(/\n{2,}/g, "\n").trim();
   if (text.length > 700) text = `${text.slice(0, 700).replace(/[^.!?]*$/, "").trim() || text.slice(0, 700)}`;

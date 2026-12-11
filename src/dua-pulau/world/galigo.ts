@@ -1,4 +1,4 @@
-// Ships from I La Galigo, the Bugis epic, built from the reference panels of Axel's La Galigo project
+// Ships from I La Galigo, the Bugis epic, built from the reference panels of Axelle's La Galigo project
 // (~/Apps/la-galigo/art/concept/epic-things) and nothing else: every part below is on the panel or in its text.
 // They load only when chosen in the ship chooser, and keep the pinisi's length (28), keel and waterline, so one hull
 // shape serves them all in the collisions.
@@ -326,7 +326,7 @@ function hipRoof(a: number, b: number, h: number) {
 // head; three gold masts, the middle one tallest, each with a spire finial; each sail between a yard above and a boom
 // below, rising toward the stern; a small house forward, a great hall amidships with tiered tiled roofs and a carved
 // gable, a two-storey house aft; gold rails; two carved floats each side on curved gold booms; a row of oars; the
-// rudders at her quarters. (The text speaks of a tripod mast; Axel chose the three masts of the painting.) His own
+// rudders at her quarters. (The text speaks of a tripod mast; Axelle chose the three masts of the painting.) His own
 // patola cloth (la-galigo-fabrics/08-sawerigading-fabric.png) is the sails' silk. No pennant shows, so none is built.
 export function buildWelenrengShip() {
   const boat = new THREE.Group();

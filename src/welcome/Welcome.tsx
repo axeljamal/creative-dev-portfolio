@@ -664,7 +664,7 @@ export function Welcome() {
         </button>
       )}
 
-      <div className="w-dock" role="group" aria-label="Film controls" hidden={!dock}>
+      <div className={active ? "w-dock" : "w-dock is-away"} role="group" aria-label="Film controls" hidden={!dock}>
         <button className="w-ic solid" type="button" onClick={() => play(!playing)} aria-label={playing ? "Pause" : "Play"} title={playing ? "Pause (Space)" : "Play (Space)"}>
           {playing ? Icon.pause : Icon.play}
         </button>

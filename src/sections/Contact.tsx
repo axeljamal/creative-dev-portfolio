@@ -25,7 +25,7 @@ export function Contact() {
     const onIntent = (event: Event) => {
       const intent = (event as CustomEvent<ContactIntent>).detail;
       const message = messageRef.current;
-      if (intent === "collaborate" && message && !message.value.trim()) message.value = "Hi Axel, I'd like to collaborate on ";
+      if (intent === "collaborate" && message && !message.value.trim()) message.value = "Hi Axelle, I'd like to collaborate on ";
       // wait for the smooth scroll to land before moving focus
       setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 700);
     };
