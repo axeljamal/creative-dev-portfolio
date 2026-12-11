@@ -11,7 +11,7 @@
   </section>
 
   <!-- while the manifest loads, a card of the same size holds the place, so nothing below jumps when it arrives -->
-  <section class="card now" :if="!state.now && !state.loaded">
+  <section class="card now" :if="!state.now && !state.nowDone">
     <p class="quiet">Checking the manifest…</p>
   </section>
 
@@ -59,11 +59,12 @@
   import { api } from "../api.js";
 
   export default class extends Lego {
-    state = { loaded: false, member: null, error: "", now: null };
+    state = { loaded: false, member: null, error: "", now: null, nowDone: false };
 
     connected() {
       this.off = subscribe((s) => this.render({ loaded: s.loaded, member: s.member }));
-      api.now().then((now) => this.render({ now })).catch(() => {});
+      // nowDone: the placeholder card stays until the figures arrive (or fail), whichever of the two loads ends first
+      api.now().then((now) => this.render({ now, nowDone: true })).catch(() => this.render({ nowDone: true }));
     }
     disconnected() {
       this.off?.();
