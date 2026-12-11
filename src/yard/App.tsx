@@ -140,7 +140,7 @@ export function App() {
   const toneOf = (v: number) => (v < 2 ? "bad" : v < 3.5 ? "warn" : undefined);
 
   return (
-    <div className="yd">
+    <main className="yd">
       <canvas ref={canvas} aria-label={`3D view of ${design.name || "your boat"}`} />
       {failed && <p className="yd-fail">The 3D yard could not start on this device. Try another browser.</p>}
 
@@ -255,6 +255,6 @@ export function App() {
         Brick shapes from the <a href="https://library.ldraw.org" target="_blank" rel="noreferrer">LDraw parts library</a>,{" "}
         <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noreferrer">CC BY 2.0</a>. Not affiliated with any toy maker.
       </p>
-    </div>
+    </main>
   );
 }

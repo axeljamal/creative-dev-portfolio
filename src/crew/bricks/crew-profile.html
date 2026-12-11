@@ -57,7 +57,7 @@
       </div>
     </div>
     <button class="ghost small" :if="!state.leave" @click="previewLeave">I want to leave</button>
-    <p class="error" :if="state.leaveError">${state.leaveError}</p>
+    <p class="error" role="alert" :if="state.leaveError">${state.leaveError}</p>
   </section>
   </div>
 </template>

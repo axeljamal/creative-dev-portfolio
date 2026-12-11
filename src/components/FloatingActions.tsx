@@ -21,7 +21,8 @@ export function FloatingActions() {
   return (
     <AnimatePresence>
       {show && (
-        <motion.div
+        <motion.nav
+          aria-label="Get in touch"
           initial={{ opacity: 0, y: 24, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 24, scale: 0.9 }}
@@ -38,7 +39,7 @@ export function FloatingActions() {
               <span className="relative z-2 max-sm:sr-only">Contact</span>
             </a>
           </div>
-        </motion.div>
+        </motion.nav>
       )}
     </AnimatePresence>
   );

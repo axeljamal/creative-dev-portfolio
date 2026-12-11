@@ -7,12 +7,12 @@
   <form class="card" :if="state.locked" @submit="unlock">
     <p>The team view is for the people making the game.</p>
     <label>Team token <input type="text" name="token" autocomplete="off"></label>
-    <p class="error" :if="state.error">${state.error}</p>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
     <button type="submit">Open the team view</button>
   </form>
 
   <div :if="!state.locked">
-    <p class="error" :if="state.error">${state.error}</p>
+    <p class="error" role="alert" :if="state.error">${state.error}</p>
 
     <section :if="state.health">
       <h3>Health</h3>

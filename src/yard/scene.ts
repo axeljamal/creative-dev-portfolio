@@ -298,7 +298,7 @@ export function createYard(canvas: HTMLCanvasElement, opts: { reducedMotion?: bo
   const frame = () => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, since = t - phaseStart;
-    sea.position.y = -0.2 + 0.06 * Math.sin(t * 0.9); // the plates breathe a little
+    sea.position.y = opts.reducedMotion ? -0.2 : -0.2 + 0.06 * Math.sin(t * 0.9); // the plates breathe a little
 
     const s = design ? stats(design) : null;
     if (phase === "launching") {
@@ -334,7 +334,7 @@ export function createYard(canvas: HTMLCanvasElement, opts: { reducedMotion?: bo
       heel.rotation.x = ease(k) * 2.5;
       holder.position.y = -0.9 * ease(k) + 0.06 * Math.sin(t * 1.2);
     }
-    if (boat) boat.flag.rotation.y = (phase === "yard" ? 0.25 : 0.35) * Math.sin(t * (phase === "yard" ? 2.2 : 3));
+    if (boat) boat.flag.rotation.y = opts.reducedMotion ? 0.25 : (phase === "yard" ? 0.25 : 0.35) * Math.sin(t * (phase === "yard" ? 2.2 : 3));
     if (splash.material.opacity > 0) {
       splash.scale.multiplyScalar(1 + dt * 1.6);
       splash.material.opacity = Math.max(0, splash.material.opacity - dt * 0.4);

@@ -22,13 +22,15 @@ export function PipBeside({ active, onAsk }: { active: boolean; onAsk: () => voi
     }, reduce ? 0 : 320);
   };
   return (
-    <button type="button" className={`about-pip${hop ? " is-hop" : ""}`} onClick={tap} aria-label="Ask Pip about Axelle" tabIndex={active ? 0 : -1}>
+    <button type="button" className={`about-pip${hop ? " is-hop" : ""}`} onClick={tap} tabIndex={active ? 0 : -1}>
       <span className="about-pip-shadow" aria-hidden="true" />
       <img src={pip} alt="" width={320} height={320} draggable={false} />
       <span className="brick-say brick-say-pip">
         <b>Pip</b>
         <span>AI Design Partner</span>
-        <i>Ask me</i>
+        <i>
+          Ask me<span className="sr-only"> about Axelle</span>
+        </i>
       </span>
     </button>
   );

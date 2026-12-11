@@ -22,10 +22,13 @@ export function Nav() {
   return (
     <header className="site-bar fixed inset-x-0 top-0 z-50">
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:h-[72px] sm:px-6">
-        <a href="#home" className="flex shrink-0 items-center gap-2 rounded-full py-1 pr-2">
+        {/* the medallion is a button of its own, so it sits beside the home link, not inside it */}
+        <div className="flex shrink-0 items-center gap-2">
           <Medallion />
-          <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">{profile.name}</span>
-        </a>
+          <a href="#home" className="hidden rounded-full py-2 pr-2 text-[15px] font-semibold tracking-tight sm:inline">
+            {profile.name}
+          </a>
+        </div>
         <div className="flex items-center gap-0.5 sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:gap-2">
           {sections.slice(1).map(({ id, label }) => (
             <a

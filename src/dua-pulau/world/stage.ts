@@ -353,7 +353,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: { quality?: Quality
       }
     },
     tick(t) {
-      water.material.uniforms.time.value = t * 0.45;
+      // under reduced motion the sea lies still, like the shore break, the flags and the ship's bob
+      water.material.uniforms.time.value = reduce ? 0 : t * 0.45;
     },
     render: () => {
       frameNo++;

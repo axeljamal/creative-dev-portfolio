@@ -393,9 +393,10 @@ export function CardLive({
 /** the one switch for sound, on a card whose film has it; browsers only play sound after a tap like this one */
 export function SoundButton({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className="card-sound" aria-pressed={on} aria-label="Sound" onClick={onToggle}>
+    <button type="button" className={on ? "card-sound is-on" : "card-sound"} onClick={onToggle}>
       {on ? <LuVolume2 aria-hidden="true" /> : <LuVolumeX aria-hidden="true" />}
-      <span aria-hidden="true">{on ? "Sound on" : "Sound off"}</span>
+      {/* the words on the button are its name too, so what is said matches what is seen; they carry the state */}
+      <span>{on ? "Sound on" : "Sound off"}</span>
     </button>
   );
 }

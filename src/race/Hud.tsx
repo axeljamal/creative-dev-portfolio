@@ -89,7 +89,7 @@ export function Hud({ v, paused, course, chart, onPause, onRecover }: Props) {
               e.currentTarget.blur();
             }}
           >
-            <span className="rg-place-n">{copy.place(v.place)}</span>
+            <span className="rg-place-n">{copy.place(v.place)}</span>{" "}
             <span className="rg-label">{copy.of(v.fleet)}</span>
             <svg className={`rg-place-fold${open ? " open" : ""}`} viewBox="0 0 12 12" aria-hidden="true">
               <path d="M2 4.5 6 8.5 10 4.5" />

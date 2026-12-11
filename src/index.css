@@ -560,7 +560,7 @@ button.coverflow-cta:focus-visible {
   -webkit-backdrop-filter: blur(8px);
   cursor: pointer;
 }
-.card-sound[aria-pressed="true"] {
+.card-sound.is-on {
   background: rgb(255 255 255 / 0.9);
   color: #1d160c;
 }
@@ -687,6 +687,15 @@ button.coverflow-cta:focus-visible {
   scrollbar-color: rgb(227 196 140 / 0.5) transparent;
   mask-image: linear-gradient(to bottom, #000 88%, transparent);
   padding-bottom: 1.25rem;
+}
+/* only the card at the front scrolls: the ones beside it come forward first */
+.coverflow-card:not(.is-centre) .about-card-scroll {
+  overflow: hidden;
+}
+.about-card-scroll:focus-visible {
+  outline: 2px solid #e3c48c;
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 .about-card-text {
   font-size: 14px;

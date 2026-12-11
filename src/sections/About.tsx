@@ -14,12 +14,16 @@ import portrait from "../assets/portrait-full.webp";
 const group = (area: string) => skillGroups.find((g) => g.area === area);
 
 // a card's face: an eyebrow, a heading and whatever sits under it, scrolling inside the card when it runs long
-function Face({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) {
+// The scrolling part takes the keyboard only on the card at the front (arrow keys then scroll it): not every
+// browser lets a scrolling box be focused by itself, and the cards off to the side are hidden from it.
+function Face({ eyebrow, title, centre, children }: { eyebrow: string; title: string; centre: boolean; children: ReactNode }) {
   return (
     <div className="about-card">
       <p className="about-card-eyebrow">{eyebrow}</p>
       <h3 className="about-card-title">{title}</h3>
-      <div className="about-card-scroll">{children}</div>
+      <div className="about-card-scroll" tabIndex={centre ? 0 : -1} role="group" aria-label={`${title}, scrolls`}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -29,8 +33,8 @@ function skillsCard(area: string): FlowItem | null {
   if (!g) return null;
   return {
     name: area,
-    body: () => (
-      <Face eyebrow="Skills, and where to see them" title={area}>
+    body: (centre: boolean) => (
+      <Face centre={centre} eyebrow="Skills, and where to see them" title={area}>
         <ul className="about-skills">
           {g.skills.map(({ name, icon: Icon, where }) => (
             <li key={name}>
@@ -103,8 +107,8 @@ const cards: FlowItem[] = [
   { name: "Axelle Jamal", body: (centre: boolean) => <AxelleCard centre={centre} /> },
   {
     name: "Intro",
-    body: () => (
-      <Face eyebrow={profile.title} title="Intro">
+    body: (centre: boolean) => (
+      <Face centre={centre} eyebrow={profile.title} title="Intro">
         {/* the first three paragraphs: "Before tech" stays out of this section (Dua Pulau's gate and Pip still use it) */}
         {profile.bio.slice(0, 3).map((paragraph) => (
           <p key={paragraph.slice(0, 24)} className="about-card-text">

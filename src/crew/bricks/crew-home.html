@@ -10,16 +10,19 @@
     <p class="lead" :if="state.member">A few quests and you're a full member of the crew.</p>
   </section>
 
-  <div :if="!state.loaded" class="quiet">Checking the manifest…</div>
+  <!-- while the manifest loads, a card of the same size holds the place, so nothing below jumps when it arrives -->
+  <section class="card now" :if="!state.now && !state.loaded">
+    <p class="quiet">Checking the manifest…</p>
+  </section>
 
   <section class="card now" :if="state.now" aria-labelledby="now-heading">
-    <h3 id="now-heading">The crew right now</h3>
+    <h2 id="now-heading" class="as-h3">The crew right now</h2>
     <ul class="facts">
       <li><b>${state.now ? state.now.members : 0}</b> ${state.now && state.now.members === 1 ? 'member' : 'members'}<span class="quiet" :if="state.now && !state.now.members"> · nobody yet: the first to join shape the first builds</span></li>
       <li :if="state.now && state.now.wave"><b>Open build:</b> <a href="#/playtest">${state.now ? (state.now.wave ? state.now.wave.build + ', ' + state.now.wave.title : '') : ''}</a></li>
       <li :if="state.now && !state.now.wave"><b>No build open for testing</b><span class="quiet"> · the team opens one from the Team page when it's ready</span></li>
-      <li><b>${state.now ? state.now.projects.open : 0}</b> <a href="#/projects">projects</a> under way<span :if="state.now && state.now.projects.needLead">, <b>${state.now ? state.now.projects.needLead : 0}</b> looking for a lead</span></li>
-      <li><b>${state.now ? state.now.posts : 0}</b> <a href="#/deck">posts on the deck</a><span class="quiet" :if="state.now && !state.now.posts"> · nothing yet: say what you'd build</span></li>
+      <li><b>${state.now ? state.now.projects.open : 0}</b> <a href="#/projects">${state.now && state.now.projects.open === 1 ? 'project' : 'projects'}</a> under way<span :if="state.now && state.now.projects.needLead">, <b>${state.now ? state.now.projects.needLead : 0}</b> looking for a lead</span></li>
+      <li><b>${state.now ? state.now.posts : 0}</b> <a href="#/deck">${state.now && state.now.posts === 1 ? 'post' : 'posts'} on the deck</a><span class="quiet" :if="state.now && !state.now.posts"> · nothing yet: say what you'd build</span></li>
     </ul>
   </section>
 
@@ -45,7 +48,7 @@
       <p :if="state.member && state.member.isMaker"><a href="#/projects">Find a project</a>: Brighton and Hove projects that need a hand.</p>
       <p><a href="#/deck">Say hello on the deck</a>: who you are and what you'd build, so project leads and other players can find you.</p>
       <p class="quiet">Signed in as ${state.member ? state.member.displayName : ''}. <a href="#/me">Your profile</a></p>
-      <p class="error" :if="state.error">${state.error}</p>
+      <p class="error" role="alert" :if="state.error">${state.error}</p>
     </section>
   </div>
   </div>
@@ -70,6 +73,8 @@
 
 <style>
   .hero { margin: 8px 0 32px; }
+  .now { min-height: 190px; box-sizing: border-box; }
+  @media (max-width: 560px) { .now { min-height: 236px; } }
   .two { display: grid; gap: 24px; grid-template-columns: 1fr; }
   @media (min-width: 800px) { .two { grid-template-columns: 1fr 1.1fr; align-items: start; } }
   .points { padding-left: 20px; margin: 0 0 16px; }

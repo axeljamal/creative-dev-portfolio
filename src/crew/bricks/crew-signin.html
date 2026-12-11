@@ -1,7 +1,7 @@
 <template>
   <div class="page">
   <p class="kicker">Sign in</p>
-  <h2>Sign in on this device</h2>
+  <h1 class="as-h2">Sign in on this device</h1>
   <p class="error" role="alert" :if="state.expired">That link has expired or was used. Ask for a new one.</p>
   <form class="card" :if="state.ready" @submit="send">
     <p>We'll email a link to the address you confirmed on your profile. It works once, for 15 minutes.</p>
