@@ -90,7 +90,7 @@ export const caseStudies: CaseStudy[] = [
     approach:
       "The first room of Marea Dvīpa, an installable studio built around my own Dua Pulau and Ntina motifs. The Pattern Studio rebuilds batik repeats and Fibonacci flows live from master motifs, with an Albers colour test and a stencil check, so a pattern can be tried in any colourway before it is printed. The mark, a pavilion by the sea, is drawn live on the stage by its own gamelan: Marea, an original piece in the manner of Balinese gong kebyar.",
     result:
-      "Live as an installable PWA that works offline, in dark and light mode. It opens on its living mark building itself to Marea. The welcome at the top of this page is the same film, with the same mark as its menu.",
+      "Live as an installable PWA that works offline, in dark and light mode. It opens on its living mark building itself to Marea.",
     pageLink: "https://marea-dvipa.uk",
     sourceLink: "https://github.com/axeljamal/marea-dvipa",
     preview: { url: "https://marea-dvipa.uk/#welcome", frame: "desktop" },

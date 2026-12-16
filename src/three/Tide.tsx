@@ -1,6 +1,6 @@
 // Marea, the tide: a sea of points behind the page, drawn in WebGL between the aurora and the floating motifs. It swells
 // on its own, rises under the pointer, sends a ring out from every tap, and rolls toward you as the page scrolls. Gold on
-// teal in the dark, deep gold on pearl in the light. It stops while the welcome film covers it or the tab is hidden, and
+// teal in the dark, deep gold on pearl in the light. It stops while the tab is hidden, and
 // with "reduce motion" it is one still frame. This file is its own chunk: three.js never loads with the page.
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
@@ -103,9 +103,8 @@ export default function Tide() {
     };
 
     const S = { t: 0, last: 0, raf: 0, lift: 0, wantLift: 0, tx: 0, tz: -20, scroll: window.scrollY, ripple: 0, dead: false };
-    const home = document.getElementById("home");
-    // nothing to draw while the welcome film fills the screen or the tab is away
-    const covered = () => document.hidden || (!!home && home.getBoundingClientRect().bottom >= window.innerHeight - 1);
+    // nothing to draw while the tab is away (the sea shows behind the opening too)
+    const covered = () => document.hidden;
 
     const frame = () => {
       const k = S.scroll / window.innerHeight;

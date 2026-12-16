@@ -30,3 +30,20 @@ html.mf-hover, html.mf-hover body { cursor: pointer; }
   .mf-spark, .mf-ring { display: none; }
   .mf-label { animation: none; }
 }
+
+/* the fact card that pops out beside a tapped motif */
+.mf-fact { position: absolute; width: min(300px, calc(100vw - 24px)); translate: -50% calc(-100% - 22px); padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, var(--canvas) 88%, transparent); border: 1px solid color-mix(in srgb, var(--accent-solid) 55%, transparent);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: var(--ink); display: flex; flex-direction: column; gap: 4px; transform-origin: 50% 100%; animation: mf-fact 6s ease forwards; }
+.mf-fact.below { translate: -50% 26px; transform-origin: 50% 0; }
+.mf-fact strong { font: 600 21px / 1.1 var(--type-display); color: var(--accent-solid); }
+.mf-fact span { font-size: 14.5px; line-height: 1.4; }
+@keyframes mf-fact { 0% { opacity: 0; transform: scale(0.6); } 5% { opacity: 1; transform: scale(1.04); } 8% { transform: scale(1); } 92% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .mf-fact { animation: none; } }
+
+/* the opening hint: the same card, held longer, with a ring pulsing on the motif it points at */
+.mf-fact.mf-hint { animation-duration: 12s; border-color: var(--accent-solid); }
+.mf-beacon { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid var(--accent-solid); animation: mf-beacon 1.6s ease-out infinite; }
+@keyframes mf-beacon { from { transform: scale(0.6); opacity: 1; } to { transform: scale(5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mf-beacon { animation: none; transform: scale(2.4); opacity: 0.8; } }

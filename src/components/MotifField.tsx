@@ -10,8 +10,53 @@ import "./motif-field.css";
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TAU = Math.PI * 2;
-// clicks on these stay theirs: links, controls, text, cards and the welcome film
-const OWN = "a, button, input, textarea, select, label, form, summary, nav, p, h1, h2, h3, h4, li, dd, dt, img, .glass, .glass-strong, .glass-clear, #home";
+// clicks on these stay theirs: links, controls, text and cards
+const OWN = "a, button, input, textarea, select, label, form, summary, nav, p, h1, h2, h3, h4, li, dd, dt, img, .glass, .glass-strong, .glass-clear";
+// What pops out beside a tapped motif. The Sulawesi notes are from Marea Dvīpa's origins record (docs/ORIGINS-dua-pulau.md
+// in the marea-dvipa repo, with its sources); the rest are how the motifs are built here.
+const FACTS: Record<string, string[]> = {
+  "bomba-rose": [
+    "Bomba is the Kaili word for flower. This rose comes from the buya bomba, a hand-woven sarong of the Kaili people of Central Sulawesi.",
+    "Its petal rings count 13, 8, 5 and 3: Fibonacci numbers, each ring turned by the golden angle.",
+    "In the buya bomba tradition the rose speaks of pure love for family, kingdom and God.",
+  ],
+  "bomba-rosette": [
+    "Five petal rings of 21, 13, 8, 5 and 3: the flower grows the way a sunflower sets its seeds.",
+    "Openness and togetherness are the meanings people in Palu give the name Bomba.",
+  ],
+  "cengkeh-sprig": [
+    "Cengkeh is clove. The clove motifs of Palu batik honour the clove harvest of Tolitoli.",
+    "Five buds on the sprig, a Fibonacci number. The motif carries wishes for the wearer's health.",
+  ],
+  "ketupat-lattice": [
+    "Belah ketupat, the diamond, sits in the head panel of the buya bomba sarong. In Bugis it is called cobo'.",
+    "The diamond stands for courage in proposing marriage and for the wisdom of rulers and elders.",
+  ],
+  "dua-pulau-medallion": [
+    "Dua pulau means two islands: Sulawesi and Bali, meeting in one mark.",
+    "A rose heart, 13 rays, a ring of 55 dots and 21 leaves. Every count is a Fibonacci number.",
+  ],
+  "ntina-tile": ["Ntina is my own design, inspired by the taiganja of the Kaili and Kulawi peoples of Central Sulawesi."],
+  "barong-mask": ["In Bali the Barong is a guardian, the leader of the good spirits, forever at odds with the witch Rangda."],
+  "split-gate-candi-bentar": ["A candi bentar is a split gate: two matching halves that mark the way into a Balinese temple or palace."],
+  "lotus-flower": ["The lotus, padma in Bali, rises clean out of muddy water, so it stands for purity."],
+  "traditional-boat": ["Perahu is the Indonesian word for boat. Sail the pinisi in Dua Pulau, the other way into this portfolio."],
+};
+const ANY = [
+  "Tap a motif: it may change colour, turn into another, float away or shift the colours behind the page. Each rings its own notes.",
+  "Every sound here is synthesized in your browser: kettles, gongs and a drum. No recording is played.",
+  "These motifs are set out at the golden angle, about 137.5°, the turn a plant gives each new leaf.",
+  "The dotted fill is cecek, one of the isen-isen of hand-drawn batik. UNESCO recognised Indonesian batik in 2009.",
+  "In the Pattern Studio these same motifs build repeats and Fibonacci flows you can save as a picture.",
+];
+/** set once a visitor has tapped a motif, so the opening hint stops showing */
+const TRIED = "mf-tried";
+const factFor = (m: number, n: number) => {
+  const own = FACTS[MOTIFS[m][0].replace(/--(buya|gold)$/, "")];
+  // a motif with notes of its own tells those first, then the general ones take their turn
+  const list = own ? own.concat(ANY) : ANY;
+  return list[n % list.length];
+};
 // tints for a recoloured motif, and the grounds the aurora behind the page moves through (Marea Dvīpa's own)
 const HUES = [35, 160, 200, 290, 330];
 const GROUNDS = [
@@ -62,6 +107,10 @@ export function MotifField() {
   const tilt = useRef({ tx: 0, ty: 0, rx: 0, ry: 0 });
   const ground = useRef(-1);
   const taps = useRef(0);
+  const told = useRef(new Map<number, number>());
+  const factEl = useRef<HTMLElement | null>(null);
+  const beacon = useRef<HTMLElement | null>(null);
+  const [said, setSaid] = useState("");
   const kickRef = useRef(() => {});
 
   // one loop: drift, turn, depth parallax as the page scrolls, and the pointer tilt
@@ -153,10 +202,16 @@ export function MotifField() {
   function happen(it: Item, x: number, y: number) {
     unlock(); // a tap is a gesture, so the sound can start
     const n = taps.current++;
+    try {
+      localStorage.setItem(TRIED, "1");
+    } catch {
+      // private mode: the hint shows again next visit
+    }
     const base = gseq(it.id * 3 + n);
     const event = pick();
     let sound: Strike[] = [];
     let label = MOTIFS[it.m][1];
+    let shown = it.m;
     if (event === "recolour") {
       const hues = HUES.filter((h) => h !== it.hue);
       update(it.id, { hue: hues[Math.floor(Math.random() * hues.length)] });
@@ -166,6 +221,7 @@ export function MotifField() {
       while (m === it.m) m = Math.floor(Math.random() * MOTIFS.length);
       update(it.id, { m, gen: it.gen + 1 });
       label = MOTIFS[m][1];
+      shown = m;
       sound = [{ k: "kettle", n: base, v: 0.4, oct: true }, { k: "drum", n: "tak", v: 0.3, at: 0.09 }, { k: "kettle", n: (base + 4) % 7, v: 0.3, at: 0.18 }];
     } else if (event === "float") {
       update(it.id, { away: performance.now() });
@@ -183,7 +239,75 @@ export function MotifField() {
     }
     strike(sound);
     sparkle(x, y, label, it.hue);
+    const turn = told.current.get(shown) ?? 0;
+    told.current.set(shown, turn + 1);
+    tell(x, y, label, factFor(shown, turn));
   }
+
+  // a card pops out beside the tap with the motif's name and one thing about it; one card at a time
+  function tell(x: number, y: number, title: string, fact: string, hint = false) {
+    const fx = fxRef.current;
+    if (!fx) return;
+    factEl.current?.remove();
+    beacon.current?.remove();
+    beacon.current = null;
+    const el = document.createElement("div");
+    el.className = "mf-fact" + (y < 220 ? " below" : "") + (hint ? " mf-hint" : "");
+    const half = Math.min(150, window.innerWidth / 2 - 12);
+    el.style.left = `${Math.max(half + 12, Math.min(window.innerWidth - half - 12, x))}px`;
+    el.style.top = `${y}px`;
+    const h = document.createElement("strong");
+    h.textContent = title;
+    const p = document.createElement("span");
+    p.textContent = fact;
+    el.append(h, p);
+    fx.appendChild(el);
+    factEl.current = el;
+    setSaid(title + ". " + fact);
+    if (hint) {
+      // a ring keeps pulsing on the motif the hint points at
+      const b = document.createElement("span");
+      b.className = "mf-beacon";
+      b.style.left = `${x}px`;
+      b.style.top = `${y}px`;
+      fx.appendChild(b);
+      beacon.current = b;
+    }
+    setTimeout(() => {
+      el.remove();
+      if (factEl.current === el) {
+        factEl.current = null;
+        beacon.current?.remove();
+        beacon.current = null;
+      }
+    }, hint ? 12000 : 6000);
+  }
+
+  // first, a nudge: a card beside one of the motifs on screen invites a tap. It shows on each visit until one has been tapped.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(TRIED)) return;
+    } catch {
+      // private mode: the hint simply shows
+    }
+    const id = setTimeout(() => {
+      if (taps.current) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      for (const [, el] of els.current) {
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (x < 70 || x > vw - 70 || y < 120 || y > vh * 0.62) continue;
+        const top = document.elementFromPoint(x, y);
+        if (top && top.closest(OWN)) continue;
+        tell(x, y, "Try it: tap a motif", "They ring, change colour, float away and tell you where they come from. There are more all down the page.", true);
+        return;
+      }
+    }, 2200);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // a ring, a burst of gold and the motif's name where it was tapped
   function sparkle(x: number, y: number, label: string, hue: number | null) {
@@ -204,7 +328,7 @@ export function MotifField() {
       const r = rand(40, 90);
       add("mf-spark", { left: `${x}px`, top: `${y}px`, "--dx": `${(Math.cos(a) * r).toFixed(0)}px`, "--dy": `${(Math.sin(a) * r).toFixed(0)}px`, filter: hue == null ? "none" : `hue-rotate(${hue}deg)` });
     }
-    add("mf-label", { left: `${x}px`, top: `${y}px` }, label);
+    void label;
     setTimeout(() => made.forEach((el) => el.remove()), 1500);
   }
 
@@ -230,6 +354,9 @@ export function MotifField() {
     </div>
     {/* taps answer above the page, so the ring and the name are never hidden behind a card */}
     <div className="mf-fx" ref={fxRef} aria-hidden="true" />
+    <p className="sr-only" aria-live="polite">
+      {said}
+    </p>
     </>
   );
 }

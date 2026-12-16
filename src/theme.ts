@@ -11,12 +11,15 @@ const KEY = "theme";
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
+// a page can open dark until the visitor chooses otherwise: <html data-theme-default="dark"> (the portfolio does)
+const FALLBACK: ThemePreference = document.documentElement.dataset.themeDefault === "dark" ? "dark" : "system";
+
 function read(): ThemePreference {
   try {
     const saved = localStorage.getItem(KEY);
-    return saved === "light" || saved === "dark" ? saved : "system";
+    return saved === "light" || saved === "dark" || saved === "system" ? saved : FALLBACK;
   } catch {
-    return "system";
+    return FALLBACK;
   }
 }
 
@@ -44,8 +47,8 @@ const notify = () => listeners.forEach((listener) => listener());
 export function setThemePreference(next: ThemePreference) {
   preference = next;
   try {
-    if (next === "system") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, next);
+    // "system" is saved too, so it holds on a page that opens dark by default
+    localStorage.setItem(KEY, next);
   } catch {
     // private mode: the choice lasts for this page only
   }

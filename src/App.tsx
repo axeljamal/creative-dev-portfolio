@@ -9,7 +9,8 @@ import { Work } from "./sections/Work";
 import { About } from "./sections/About";
 import { Contact } from "./sections/Contact";
 import { profile } from "./content/profile";
-import { Welcome } from "./welcome/Welcome";
+import { Hero } from "./sections/Hero";
+import { Notebook } from "./sections/Notebook";
 
 // the tide is WebGL: three.js is fetched once the page has painted and is idle, never before
 const Tide = lazy(() => import("./three/Tide"));
@@ -48,10 +49,11 @@ export default function App() {
       </a>
       <Nav />
       <FloatingActions />
-      <Welcome />
+      <Hero />
       <main className="mx-auto max-w-6xl px-4 pb-28 sm:px-6 md:pb-0">
         <Work />
         <About />
+        <Notebook />
         <Contact />
       </main>
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pt-4 pb-32 text-sm text-ink-2 sm:px-6 md:pb-10">
@@ -59,10 +61,9 @@ export default function App() {
           © {new Date().getFullYear()} {profile.name}. Built with React, Vite and Tailwind CSS.
         </p>
         <p className="w-full max-w-3xl text-xs">
-          The welcome comes from Marea Dvīpa. Its mark is a pavilion by the sea; Dua Pulau and Ntina are original designs
-          inspired by the Bomba flower of the Kaili people and the taiganja of the Kaili and Kulawi peoples of Central
-          Sulawesi, and by Balinese ornament. Marea, the music, is an original piece in the manner of Balinese gong kebyar,
-          synthesized in the browser; no traditional piece is quoted.
+          The motifs come from Marea Dvīpa. Dua Pulau and Ntina are original designs inspired by the Bomba flower of the
+          Kaili people and the taiganja of the Kaili and Kulawi peoples of Central Sulawesi, and by Balinese ornament. The
+          sounds are synthesized in the browser; no traditional piece is quoted.
         </p>
         <ThemeSwitch />
       </footer>

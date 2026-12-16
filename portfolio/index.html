@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme-default="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -22,11 +22,14 @@
     <title>Axelle Jamal · Design Engineer · Portfolio</title>
     <link rel="canonical" href="https://axelle.marea-dvipa.uk/portfolio/" />
     <script>
-      // apply a saved Light/Dark choice before first paint (src/theme.ts manages it after)
+      // before first paint: a saved Light/Dark choice, else dark unless "System" was chosen (src/theme.ts manages it after)
       try {
         var theme = localStorage.getItem("theme");
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-      } catch (e) {}
+        else if (theme !== "system") document.documentElement.dataset.theme = "dark";
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
     </script>
   </head>
   <body>
