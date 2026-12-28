@@ -1,9 +1,11 @@
 import bootcampConnect from "../assets/bootcamp-connect.jpg";
 import bricks from "../assets/bricks.jpg";
+import caius from "../assets/caius.jpg";
 import crewTeam from "../assets/crew-team.jpg";
 import hospitalityNext from "../assets/hospitality-next.jpg";
 import mareaDvipa from "../assets/marea-studio.jpg";
 import mediaLab from "../assets/media-lab.jpg";
+import meong from "../assets/meong.jpg";
 
 // Marea Dvīpa's stage, live on its cards; the local copy while developing, so a change there shows here too
 // (read loosely: the Worker's type-check reads this file too, without Vite's types)
@@ -127,6 +129,36 @@ export const caseStudies: CaseStudy[] = [
     pageLink: "https://bootcampconnect.co.uk",
     sourceLink: "https://github.com/jennyshenstudio/bootcamp-connect",
     preview: { url: "https://bootcampconnect.co.uk/", frame: "desktop" },
+  },
+  {
+    name: "Meong",
+    image: meong,
+    video: "/work/meong.mp4",
+    role: "Marea Dvīpa, 2026. A calm 3D exploration game, in the browser",
+    stack: ["Three.js", "JavaScript", "Web Audio", "OpenStreetMap", "PWA", "Claude Code"],
+    problem:
+      "I wanted a game set in the city I live in, where being a cat means behaving like one, and where you get on by being kind rather than by causing trouble.",
+    approach:
+      "Four cats, Meong, Shiro, Cinnamon and Jet, wander five real places in Brighton and Hove and help the people and animals they meet. What a cat does near something comes from research into real cat behaviour, such as a raised tail for a friendly hello. All four share one skeleton, each with their own coat and face. The Adventure sails for La Tanété, from the Bugis epic La Galigo, where Meong's story begins. The music is my own, composed in the Marea Dvīpa Media Lab.",
+    result:
+      "Live and free to play on a computer or a phone, and offline once it has loaded. The Adventure has its first chapter so far. Saves stay on the player's own device and the game sends nothing anywhere. 192 tests cover its rules and tools. A separate Christmas game, Christmas List, is set in the same Hove under snow.",
+    pageLink: "https://meong.co.uk",
+    preview: { url: "https://meong.co.uk/", frame: "phone" },
+    links: [{ label: "Christmas List", href: "https://meong.co.uk/christmas/" }],
+  },
+  {
+    name: "Caius: The Dark Behind The Snow",
+    image: caius,
+    video: "/work/caius.mp4",
+    role: "Marea Dvīpa, 2026. A reading game on Andersen's The Snow Queen",
+    stack: ["JavaScript", "Canvas", "Web Audio", "RUN.world SDK", "AI-generated art", "Claude Code"],
+    problem:
+      "A book club game should reward reading closely, but still be fair to someone who has never opened the book.",
+    approach:
+      "Seven pages, one for each story of The Snow Queen, and each tells two lies. One can be caught by reading closely; the other only the book can prove. Touch a true word by mistake and it freezes. Anyone stuck can ask the snow for a clue and look it up in the whole 1844 tale, which is inside the game. Finding the second plays a short scene and brings the missing instrument back into the music. The pictures and scenes are AI-generated for the game and checked against the book. A second game, The Hidden Truth, lays one new trail in the snow each day.",
+    result:
+      "Live and free to play on RUN.world, and entered in its Snow Surprise game jam. 135 tests cover the pages, the clues and the daily trail.",
+    pageLink: "https://run.world/mareadvipa/caius-the-dark-behind-the-snow",
   },
   {
     name: "Dua Pulau Regatta",

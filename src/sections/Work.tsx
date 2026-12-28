@@ -14,10 +14,10 @@ import { CubeDemo, ImageExplorer, LivePreview, PREVIEWS_RUN, type ReelMessage } 
 const ModelStage = lazy(() => import("../three/ModelStage"));
 
 // all the work on one ring, which wraps round: Windfall first, in the middle when the page opens, with the latest
-// work on both sides of it. The ring's last cards sit to Windfall's left, so the two games close the ring, after the
+// work on both sides of it. The ring's last cards sit to Windfall's left, so the games close the ring, newest nearest, after the
 // earlier bootcamp projects (which open the same way)
 type Work = CaseStudy & { earlier?: boolean };
-const CLOSE_THE_RING = ["Dua Pulau in Bricks", "Dua Pulau Regatta"];
+const CLOSE_THE_RING = ["Dua Pulau in Bricks", "Dua Pulau Regatta", "Caius: The Dark Behind The Snow", "Meong"];
 const work: Work[] = [
   ...caseStudies.filter((c) => !CLOSE_THE_RING.includes(c.name)),
   ...earlierWork.map((p) => ({
