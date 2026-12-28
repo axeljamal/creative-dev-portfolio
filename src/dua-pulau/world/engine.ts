@@ -82,7 +82,7 @@ export function createWorld(canvas: HTMLCanvasElement, ev: WorldEvents, seen: Pl
   // ---------- the islands, and what stands in the water round them ----------
   const isles = buildIsles(stage, {
     brick: opts.brick,
-    huts: [{ name: "Bootcamp Connect", line: "A team app for bootcamp graduates: an AI CV and LinkedIn import, Google sign-in and a ranked feed." }, ...earlierWork.map((w) => ({ name: w.name, line: w.details }))],
+    huts: [{ name: "Bootcamp Connect", line: "A team app for bootcamp graduates: a CV and LinkedIn import, Google sign-in and a ranked feed." }, ...earlierWork.map((w) => ({ name: w.name, line: w.details }))],
   });
   const { site } = isles, SITES = isles.sites, { bale, placed, out } = isles.parts;
 

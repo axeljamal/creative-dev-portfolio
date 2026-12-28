@@ -124,7 +124,7 @@ export const skillGroups: { area: string; skills: Skill[] }[] = [
         where: "I lead projects into production with them, from spec and plan to tests and deploy.",
       },
       { name: "MCP", icon: LuPlug, where: "MCP servers in Claude Code for Supabase, Figma, Canva and Playwright, used to build, design and test this work." },
-      { name: "LLM features in production", icon: LuSparkles, where: "Bootcamp Connect's CV and LinkedIn import, Ask Pip in Windfall and here, and The Crew's feedback tagging." },
+      { name: "LLM features in production", icon: LuSparkles, where: "Ask Pip in Windfall and here, and The Crew's feedback tagging." },
       { name: "Prompt engineering", icon: LuMessageSquareText, where: "Pip's brief, and The Crew's tagging prompt, whose answers are checked against fixed lists." },
       { name: "Spec-first AI-assisted development", icon: LuFileCheck, where: "Bootcamp Connect's 51 logged decisions; Windfall's decision log and fix log." },
     ],
